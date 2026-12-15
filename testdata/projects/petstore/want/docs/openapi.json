@@ -611,7 +611,10 @@
         "description": "NewPet is the body for creating or replacing a pet.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "examples": [
+              "Rex"
+            ]
           },
           "species": {
             "$ref": "#/components/schemas/models.Species"

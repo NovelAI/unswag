@@ -85,7 +85,7 @@ func (d *Date) UnmarshalJSON(b []byte) error {
 
 // NewPet is the body for creating or replacing a pet.
 type NewPet struct {
-	Name    string   `json:"name" validate:"required"`
+	Name    string   `json:"name" validate:"required" example:"Rex"`
 	Species Species  `json:"species" validate:"required"`
 	Tags    []string `json:"tags,omitempty"`
 }

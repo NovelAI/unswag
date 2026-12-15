@@ -92,13 +92,13 @@ func TestDocsInBrowser(t *testing.T) {
 
 	// A path parameter, then a binary response.
 	b.click("#op-GetPet .try-toggle")
-	b.fill(`#op-GetPet [data-param="0"]`, "1")
+	b.fill(`#op-GetPet input[data-param="0"]`, "1")
 	b.click("#op-GetPet .execute")
 	b.waitTrue(`const s = document.querySelector("#op-GetPet .status"); return !!s && s.textContent.startsWith("200")`)
 	b.click("#op-GetCard .op-head")
 	b.waitTrue(`return !!document.querySelector("#op-GetCard .try-toggle")`)
 	b.click("#op-GetCard .try-toggle")
-	b.fill(`#op-GetCard [data-param="0"]`, "1")
+	b.fill(`#op-GetCard input[data-param="0"]`, "1")
 	b.eval(`const s = document.querySelector("#op-GetCard .accept"); s.value = "application/zip"; return null`)
 	b.click("#op-GetCard .execute")
 	b.waitTrue(`const r = document.querySelector("#op-GetCard .response-body"); return !!r && r.textContent.includes("application/zip")`)

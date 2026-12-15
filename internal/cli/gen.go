@@ -67,7 +67,7 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		src, err := render.DocsGo(name)
+		src, err := render.DocsGo(name, *swagger)
 		if err != nil {
 			return err
 		}

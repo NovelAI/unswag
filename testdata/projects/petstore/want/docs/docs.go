@@ -12,6 +12,12 @@ import (
 //go:embed openapi.json
 var spec []byte
 
+// swagger2 is the Swagger 2.0 form, served as swagger.json and as doc.json
+// (swaggo/http-swagger's path).
+//
+//go:embed swagger.json
+var swagger2 []byte
+
 // Handler serves the API documentation rendered from openapi.json: the
 // page, the document and the page's assets. See apidocs.New for the paths
 // it answers and how to mount it:
@@ -23,7 +29,7 @@ var spec []byte
 // openapi.json is not an OpenAPI 3.1 document, which only an edited file
 // can cause.
 func Handler() http.Handler {
-	h, err := apidocs.New(spec)
+	h, err := apidocs.New(spec, apidocs.WithSwagger2(swagger2))
 	if err != nil {
 		panic(err)
 	}

@@ -19,7 +19,7 @@ import (
 
 //go:embed openapi.json
 var spec []byte
-
+%s
 // Handler serves the API documentation rendered from openapi.json: the
 // page, the document and the page's assets. See apidocs.New for the paths
 // it answers and how to mount it:
@@ -31,7 +31,7 @@ var spec []byte
 // openapi.json is not an OpenAPI 3.1 document, which only an edited file
 // can cause.
 func Handler() http.Handler {
-	h, err := apidocs.New(spec)
+	h, err := apidocs.New(spec%s)
 	if err != nil {
 		panic(err)
 	}
@@ -40,10 +40,17 @@ func Handler() http.Handler {
 `
 
 // DocsGo returns the source of docs.go in package pkg: it embeds
-// openapi.json from its directory and serves it with package apidocs.
-func DocsGo(pkg string) ([]byte, error) {
+// openapi.json from its directory and serves it with package apidocs, and
+// with swagger2 also swagger.json, which apidocs serves as swagger.json and
+// doc.json.
+func DocsGo(pkg string, swagger2 bool) ([]byte, error) {
 	if !token.IsIdentifier(pkg) {
 		return nil, fmt.Errorf("docs package name %q is not a Go identifier; pass -package", pkg)
 	}
-	return format.Source([]byte(fmt.Sprintf(docsGoTemplate, pkg, pkg, pkg)))
+	embed, opt := "", ""
+	if swagger2 {
+		embed = "\n// swagger2 is the Swagger 2.0 form, served as swagger.json and as doc.json\n// (swaggo/http-swagger's path).\n//\n//go:embed swagger.json\nvar swagger2 []byte\n"
+		opt = ", apidocs.WithSwagger2(swagger2)"
+	}
+	return format.Source([]byte(fmt.Sprintf(docsGoTemplate, pkg, embed, pkg, pkg, opt)))
 }

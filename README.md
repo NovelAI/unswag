@@ -85,7 +85,7 @@ What Swagger 2.0 cannot express is an error that names the construct's JSON poin
 
 ### Serving the documentation
 
-`Handler()` serves `index.html` for any path that ends in `/`, and `openapi.json` and the assets by their file name. A path whose last element has no dot and names no file is redirected to the same path with a trailing slash, so a router that passes the mount point itself (chi's `Mount` passes `/docs`) reaches the page; any other path gets 404. It sets `ETag` and answers a matching `If-None-Match` (an entity tag, a list, or `*`) with 304. It works with or without prefix stripping:
+`Handler()` serves `index.html` for any path that ends in `/`, and `openapi.json` and the assets by their file name. With `-swagger2`, `docs.go` also embeds `swagger.json`, and `Handler()` serves it as `swagger.json` and as `doc.json`, the path where swaggo/http-swagger served its document, so clients generated from that URL keep working after a migration. A path whose last element has no dot and names no file is redirected to the same path with a trailing slash, so a router that passes the mount point itself (chi's `Mount` passes `/docs`) reaches the page; any other path gets 404. It sets `ETag` and answers a matching `If-None-Match` (an entity tag, a list, or `*`) with 304. It works with or without prefix stripping:
 
 ```go
 mux.Handle("/docs/", http.StripPrefix("/docs", docs.Handler()))
@@ -95,7 +95,7 @@ mux.Handle("/docs/", http.StripPrefix("/docs", docs.Handler()))
 r.Mount("/docs", docs.Handler()) // chi
 ```
 
-When `StripPrefix` leaves an empty path (`/docs` with `StripPrefix("/docs", ...)` on an exact pattern), the handler redirects to the original request path plus `/`, so the relative links in `index.html` resolve. Links to the documentation end in `/` (`/docs/`). `apidocs.New(spec)` builds the same handler from any OpenAPI 3.1 document unswag wrote.
+When `StripPrefix` leaves an empty path (`/docs` with `StripPrefix("/docs", ...)` on an exact pattern), the handler redirects to the original request path plus `/`, so the relative links in `index.html` resolve. Links to the documentation end in `/` (`/docs/`). `apidocs.New(spec)` builds the same handler from any OpenAPI 3.1 document unswag wrote; `apidocs.WithSwagger2(v2)` adds the Swagger 2.0 form.
 
 The page works without JavaScript. With JavaScript, `app.js` collapses operations into rows, renders expandable schema trees with generated examples, and adds an Authorize dialog (credentials are kept in the tab's sessionStorage) and Try it out. Browsers do not let a page set the `Cookie` header, so Try it out does not send cookie parameters or cookie API keys; the curl command it shows includes them.
 

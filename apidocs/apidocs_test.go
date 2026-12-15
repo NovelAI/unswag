@@ -62,3 +62,40 @@ func TestNewEscapes(t *testing.T) {
 		t.Errorf("the document's strings became markup (%d script elements):\n%s", n, page)
 	}
 }
+
+// TestWithSwagger2 serves the Swagger 2.0 form as swagger.json and as
+// doc.json only when it is given, and refuses a document that is not
+// Swagger 2.0.
+func TestWithSwagger2(t *testing.T) {
+	spec, err := os.ReadFile("../testdata/projects/petstore/want/docs/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := os.ReadFile("../testdata/projects/petstore/want/docs/swagger.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := New(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := New(spec, WithSwagger2(v2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"/swagger.json", "/doc.json"} {
+		rec := httptest.NewRecorder()
+		with.ServeHTTP(rec, httptest.NewRequest("GET", name, nil))
+		if rec.Code != 200 || rec.Body.String() != string(v2) || rec.Header().Get("Content-Type") != "application/json" {
+			t.Errorf("%s: %d %q", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		rec = httptest.NewRecorder()
+		plain.ServeHTTP(rec, httptest.NewRequest("GET", name, nil))
+		if rec.Code != 404 {
+			t.Errorf("%s without WithSwagger2: %d, want 404", name, rec.Code)
+		}
+	}
+	if _, err := New(spec, WithSwagger2(spec)); err == nil || !strings.Contains(err.Error(), "Swagger 2.0") {
+		t.Errorf("an OpenAPI 3.1 document as Swagger 2.0: %v", err)
+	}
+}

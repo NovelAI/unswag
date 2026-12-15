@@ -110,6 +110,15 @@ func TestPetstore(t *testing.T) {
 	if !bytes.Equal(body, spec) || resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("openapi.json differs from the file on disk (%s)", resp.Header.Get("Content-Type"))
 	}
+	// gen -swagger2 serves the Swagger 2.0 form too, also at doc.json,
+	// where swaggo/http-swagger served it.
+	v2, err := os.ReadFile("../api/docs/swagger.json")
+	must(t, err)
+	for _, name := range []string{"swagger.json", "doc.json"} {
+		if body, resp := get(t, srv.URL+"/docs/"+name, ""); !bytes.Equal(body, v2) || resp.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("%s differs from swagger.json on disk (%s)", name, resp.Header.Get("Content-Type"))
+		}
+	}
 	page, resp := get(t, srv.URL+"/docs/", "")
 	for _, id := range []string{"Login", "ListPets", "CreatePet", "GetPet", "ReplacePet", "removePet", "UploadPhoto", "GetPhoto", "GetCard"} {
 		if !bytes.Contains(page, []byte(`id="op-`+id+`"`)) {

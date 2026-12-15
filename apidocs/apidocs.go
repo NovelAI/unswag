@@ -8,12 +8,14 @@
 // dialog and Try it out.
 //
 // unswag gen writes a docs.go that embeds openapi.json and calls New, so
-// only openapi.json and that file are committed.
+// only openapi.json and that file are committed. With gen -swagger2, docs.go
+// also embeds swagger.json and passes it with WithSwagger2.
 package apidocs
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -23,6 +25,20 @@ import (
 	"github.com/novelai/unswag/internal/oas"
 	"github.com/novelai/unswag/internal/render"
 )
+
+// Option configures New.
+type Option func(*options)
+
+type options struct {
+	swagger2 []byte
+}
+
+// WithSwagger2 also serves spec, the Swagger 2.0 form of the document, as
+// swagger.json and as doc.json, the path where swaggo/http-swagger served
+// its document, so that clients generated from that URL keep working.
+func WithSwagger2(spec []byte) Option {
+	return func(o *options) { o.swagger2 = spec }
+}
 
 type file struct {
 	body  []byte
@@ -37,13 +53,18 @@ type file struct {
 //	r.Mount("/docs", h) // chi
 //
 // A path ending in "/" serves the page, and openapi.json, app.js and
-// style.css are served by their file name. When StripPrefix leaves an empty
+// style.css are served by their file name, as are swagger.json and doc.json
+// with WithSwagger2. When StripPrefix leaves an empty
 // path (a request for "/docs" with StripPrefix("/docs")), or the last
 // element has no dot and names no file (chi's Mount passes "/docs"), the
 // handler redirects to the original request path plus "/", so that the
 // page's relative links resolve. Anything else is 404. Responses carry an
 // ETag, and a matching If-None-Match is answered with 304.
-func New(spec []byte) (http.Handler, error) {
+func New(spec []byte, opts ...Option) (http.Handler, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	doc, err := oas.Decode(spec)
 	if err != nil {
 		return nil, fmt.Errorf("apidocs: reading the OpenAPI document: %w", err)
@@ -60,6 +81,16 @@ func New(spec []byte) (http.Handler, error) {
 	add("openapi.json", "application/json", spec)
 	add("app.js", "text/javascript; charset=utf-8", render.AppJS)
 	add("style.css", "text/css; charset=utf-8", render.StyleCSS)
+	if o.swagger2 != nil {
+		var v2 struct {
+			Swagger string `json:"swagger"`
+		}
+		if err := json.Unmarshal(o.swagger2, &v2); err != nil || v2.Swagger != "2.0" {
+			return nil, fmt.Errorf("apidocs: WithSwagger2 wants a Swagger 2.0 document (\"swagger\": \"2.0\")")
+		}
+		add("swagger.json", "application/json", o.swagger2)
+		add("doc.json", "application/json", o.swagger2)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

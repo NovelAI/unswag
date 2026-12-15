@@ -265,9 +265,9 @@ func TestPetstore(t *testing.T) {
 	// Output does not depend on scheduling.
 	prev := runtime.GOMAXPROCS(1)
 	again := filepath.Join(t.TempDir(), "docs")
-	mustRun(t, "gen", "-d", dir, "-o", again, "-package", "docs", "-exclude-tags", "internal")
+	mustRun(t, "gen", "-d", dir, "-o", again, "-package", "docs", "-exclude-tags", "internal", "-swagger2")
 	runtime.GOMAXPROCS(prev)
-	for _, f := range []string{"openapi.json", "docs.go"} {
+	for _, f := range []string{"openapi.json", "swagger.json", "docs.go"} {
 		if !bytes.Equal(read(t, filepath.Join(docs, f)), read(t, filepath.Join(again, f))) {
 			t.Errorf("%s differs between GOMAXPROCS=%d and GOMAXPROCS=1", f, prev)
 		}

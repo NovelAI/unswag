@@ -9,6 +9,21 @@ slopapi reads swag-style annotation comments in Go source and produces an OpenAP
 
 The module path is `github.com/novelai/slopapi`. The minimum Go version is 1.27. The license is MIT.
 
+## Performance
+
+Measured on two production services with 34 operations and about 60 schemas each, on an Apple-silicon laptop, median of 7 warm runs, with installed binaries:
+
+| Step | Tool | Service A | Service B |
+|---|---|---|---|
+| Spec | swag v1.16.6 `init --parseDependency --parseDepth 1` | 2573 ms | 1191 ms |
+| Spec and HTML | `slopapi gen` | 49 ms | 32 ms |
+| Client | go-swagger v0.33.1 `generate client --with-flatten full` | 4484 ms | 5064 ms |
+| Client | `slopapi client` | 11.6 ms | 11.6 ms |
+
+On the synthetic benchmark corpus (100 routes, 500 schemas), `slopapi gen` takes about 55 ms and `slopapi client` about 25 ms.
+
+`scripts/compare.sh` runs the same comparison on another codebase. It takes the old and new commands for each step in environment variables and uses hyperfine when it is installed.
+
 ## Install
 
 ```
@@ -191,21 +206,6 @@ swag with `--parseDependency` parses every package the scanned code imports, dir
 slopapi locates packages without starting the `go` command in the usual case. It reads `go.work`, `go.mod`, `replace` directives, and `vendor/modules.txt`, and maps an import path to a directory in a workspace module, `vendor/`, a replacement, or the module cache. Module paths without a dot are supported. It finds the module cache through `GOMODCACHE`, the `go env -w` file, or `GOPATH`. If a path cannot be placed this way, slopapi runs `go list -find` for it, and for a standard-library type it does not know it runs `go env GOROOT` once when `GOROOT` is unset. `-timings` reports how many times the go command ran. A directory under a workspace module that has its own `go.mod` is a nested module and resolves to the version the main module requires.
 
 Build constraints are evaluated for the host's GOOS and GOARCH, or for `GOOS`, `GOARCH` and `CGO_ENABLED` when they are set. A package whose files are all excluded is skipped. A malformed `//go:build` line is an error. Files are selected for parsing by a case-insensitive search for `@router`, `@title`, `@success`, `@failure` and `@response`, so a misspelt key is reported rather than ignored.
-
-## Performance
-
-Measured on two production services with 34 operations and about 60 schemas each, on an Apple-silicon laptop, median of 7 warm runs, with installed binaries:
-
-| Step | Tool | Service A | Service B |
-|---|---|---|---|
-| Spec | swag v1.16.6 `init --parseDependency --parseDepth 1` | 2573 ms | 1191 ms |
-| Spec and HTML | `slopapi gen` | 49 ms | 32 ms |
-| Client | go-swagger v0.33.1 `generate client --with-flatten full` | 4484 ms | 5064 ms |
-| Client | `slopapi client` | 11.6 ms | 11.6 ms |
-
-On the synthetic benchmark corpus (100 routes, 500 schemas), `slopapi gen` takes about 55 ms and `slopapi client` about 25 ms.
-
-`scripts/compare.sh` runs the same comparison on another codebase. It takes the old and new commands for each step in environment variables and uses hyperfine when it is installed.
 
 ## Development
 

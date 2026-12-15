@@ -1,30 +1,33 @@
 package clientgen
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 
 	"github.com/novelai/slopapi/internal/jsontree"
 )
 
-// KeepTags returns a jsontree.KeepOp that keeps the operations with at least
-// one of tags. It reads only an operation's tags, so a dropped operation is
-// never built.
-func KeepTags(tags []string) jsontree.KeepOp {
-	return func(raw []byte) bool {
-		var op struct {
-			Tags []string `json:"tags"`
+// KeepTags removes from t the operations that have none of tags, then the
+// path items left without operations and the component schemas (or
+// Swagger 2.0 definitions) and global parameters and responses that no
+// remaining operation reaches. It works on OpenAPI 3.1 and Swagger 2.0
+// documents alike.
+func KeepTags(t *jsontree.Tree, tags []string) {
+	for _, raw := range obj(t.Root["paths"]) {
+		item := obj(raw)
+		for _, m := range []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"} {
+			if op := obj(item[m]); op != nil && !slices.ContainsFunc(strsOf(op["tags"]), func(t string) bool { return slices.Contains(tags, t) }) {
+				delete(item, m)
+			}
 		}
-		_ = json.Unmarshal(raw, &op)
-		return slices.ContainsFunc(op.Tags, func(t string) bool { return slices.Contains(tags, t) })
 	}
+	pruneSchemas(t)
 }
 
-// PruneSchemas removes the path items left without operations, and the
+// pruneSchemas removes the path items left without operations, and the
 // component schemas (or Swagger 2.0 definitions) that no remaining
 // operation reaches.
-func PruneSchemas(t *jsontree.Tree) {
+func pruneSchemas(t *jsontree.Tree) {
 	doc := t.Root
 	paths := obj(doc["paths"])
 	for p, raw := range paths {
@@ -74,4 +77,15 @@ func PruneSchemas(t *jsontree.Tree) {
 			delete(schemas, name)
 		}
 	}
+}
+
+func strsOf(x any) []string {
+	var out []string
+	a, _ := x.([]any)
+	for _, v := range a {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }

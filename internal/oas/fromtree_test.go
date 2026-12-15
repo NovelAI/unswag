@@ -29,7 +29,7 @@ func TestFromTreeMatchesDecode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tree, err := jsontree.Parse(data, nil)
+		tree, err := jsontree.Parse(data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestFromTreeMatchesDecode(t *testing.T) {
 // TestParseLikeEncodingJSON: a repeated key keeps its last value (and its
 // first position in properties), and invalid UTF-8 becomes U+FFFD.
 func TestParseLikeEncodingJSON(t *testing.T) {
-	tree, err := jsontree.Parse([]byte("{\"a\": 1, \"a\": 2, \"s\": \"x\xffy\", \"properties\": {\"b\": 1, \"c\": 2, \"b\": 3}}"), nil)
+	tree, err := jsontree.Parse([]byte("{\"a\": 1, \"a\": 2, \"s\": \"x\xffy\", \"properties\": {\"b\": 1, \"c\": 2, \"b\": 3}}"))
 	if err != nil {
 		t.Fatal(err)
 	}

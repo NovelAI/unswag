@@ -14,7 +14,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
-	"maps"
 	"reflect"
 	"slices"
 )
@@ -51,19 +50,12 @@ func (t *Tree) SetOrder(m map[string]any, keys []string) {
 
 func id(m map[string]any) uintptr { return reflect.ValueOf(m).Pointer() }
 
-// KeepOp reports whether to keep an operation, given its raw JSON. Parse
-// calls it for every operation object under paths, before building it, so
-// operations it drops cost a scan and no allocations.
-type KeepOp func(raw []byte) bool
-
-var methods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
-
-// Parse parses a document whose root is an object. keep may be nil.
-func Parse(data []byte, keep KeepOp) (*Tree, error) {
+// Parse parses a document whose root is an object.
+func Parse(data []byte) (*Tree, error) {
 	t := &Tree{order: map[uintptr][]string{}}
 	// Like encoding/json: a repeated key keeps its last value, and invalid
 	// UTF-8 becomes U+FFFD.
-	p := &parser{t: t, dec: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)), keep: keep}
+	p := &parser{t: t, dec: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))}
 	root, err := p.value(nil)
 	if err != nil {
 		return nil, err
@@ -80,13 +72,12 @@ func Parse(data []byte, keep KeepOp) (*Tree, error) {
 }
 
 type parser struct {
-	t    *Tree
-	dec  *jsontext.Decoder
-	keep KeepOp
+	t   *Tree
+	dec *jsontext.Decoder
 }
 
 // value parses the next value; path holds the keys from the root, which
-// decides where operations are and which objects keep their order.
+// decides which objects keep their order.
 func (p *parser) value(path []string) (any, error) {
 	switch p.dec.PeekKind() {
 	case '{':
@@ -96,30 +87,12 @@ func (p *parser) value(path []string) (any, error) {
 		m := map[string]any{}
 		var keys []string
 		ordered := len(path) > 0 && path[len(path)-1] == "properties"
-		isPathItem := len(path) == 2 && path[0] == "paths"
 		for p.dec.PeekKind() != '}' {
 			tok, err := p.dec.ReadToken()
 			if err != nil {
 				return nil, err
 			}
 			k := tok.String()
-			if isPathItem && p.keep != nil && slices.Contains(methods, k) {
-				raw, err := p.dec.ReadValue()
-				if err != nil {
-					return nil, err
-				}
-				if !p.keep(raw) {
-					continue
-				}
-				v, err := Parse(raw, nil)
-				if err != nil {
-					return nil, err
-				}
-				maps.Copy(p.t.order, v.order)
-				p.t.alive = append(p.t.alive, v.alive...)
-				m[k] = v.Root
-				continue
-			}
 			v, err := p.value(append(path, k))
 			if err != nil {
 				return nil, err

@@ -45,17 +45,13 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	// The document is parsed once; every step below works on the tree.
-	// With -tags, operations without one of them are skipped while parsing.
-	var keep jsontree.KeepOp
-	if len(tags) > 0 {
-		keep = clientgen.KeepTags(tags)
-	}
-	tree, err := jsontree.Parse(data, keep)
+	// -tags applies first, so later steps see only the operations kept.
+	tree, err := jsontree.Parse(data)
 	if err != nil {
 		return fmt.Errorf("%s: %v", *spec, err)
 	}
 	if len(tags) > 0 {
-		clientgen.PruneSchemas(tree)
+		clientgen.KeepTags(tree, tags)
 	}
 	where := *spec
 	if swagger2.IsSwagger2(tree) {

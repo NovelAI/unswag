@@ -17,7 +17,7 @@ import (
 // reported with its JSON pointer instead of being dropped or turned into
 // json.RawMessage.
 func Validate(spec []byte) error {
-	t, err := jsontree.Parse(spec, nil)
+	t, err := jsontree.Parse(spec)
 	if err != nil {
 		return err
 	}

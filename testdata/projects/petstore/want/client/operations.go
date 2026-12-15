@@ -26,12 +26,12 @@ func (c *Client) Login(ctx context.Context, p LoginParams, editors ...RequestEdi
 	form := newFormBody(false)
 	form.add("username", p.Body.Username)
 	form.add("password", p.Body.Password)
-	b, ct, err := form.finish()
+	b, _, err := form.finish()
 	if err != nil {
 		return nil, err
 	}
 	body = b
-	header.Set("Content-Type", ct)
+	header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := c.do(ctx, "POST", path, query, header, body, editors)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (c *Client) Login(ctx context.Context, p LoginParams, editors ...RequestEdi
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "Login", func(code int, body []byte) any {
 		switch code {
 		case 401:
 			return decodeAs[Error](body)
@@ -99,7 +99,7 @@ func (c *Client) ListPets(ctx context.Context, p ListPetsParams, editors ...Requ
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "ListPets", func(code int, body []byte) any {
 		switch code {
 		case 401:
 			return decodeAs[Error](body)
@@ -142,7 +142,7 @@ func (c *Client) CreatePet(ctx context.Context, p CreatePetParams, editors ...Re
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "CreatePet", func(code int, body []byte) any {
 		switch code {
 		case 400, 401:
 			return decodeAs[Error](body)
@@ -178,7 +178,7 @@ func (c *Client) GetPet(ctx context.Context, p GetPetParams, editors ...RequestE
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "GetPet", func(code int, body []byte) any {
 		switch code {
 		case 400, 401, 404:
 			return decodeAs[Error](body)
@@ -236,7 +236,7 @@ func (c *Client) ReplacePet(ctx context.Context, p ReplacePetParams, editors ...
 		}
 		return &ReplacePetResult{StatusCode: resp.StatusCode, Status201: &out}, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "ReplacePet", func(code int, body []byte) any {
 		switch code {
 		case 401:
 			return decodeAs[Error](body)
@@ -267,7 +267,7 @@ func (c *Client) RemovePet(ctx context.Context, p RemovePetParams, editors ...Re
 	case 204:
 		return nil
 	}
-	return newAPIError(resp, func(code int, body []byte) any {
+	return newAPIError(resp, "RemovePet", func(code int, body []byte) any {
 		switch code {
 		case 404:
 			return decodeAs[Error](body)
@@ -303,7 +303,7 @@ func (c *Client) GetCard(ctx context.Context, p GetCardParams, editors ...Reques
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "GetCard", nil)
 }
 
 // GetPhotoParams holds the parameters of GetPhoto.
@@ -335,7 +335,7 @@ func (c *Client) GetPhoto(ctx context.Context, p GetPhotoParams, editors ...Requ
 		}
 		return b, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "GetPhoto", func(code int, body []byte) any {
 		switch code {
 		case 404:
 			return decodeAs[Error](body)
@@ -379,7 +379,7 @@ func (c *Client) UploadPhoto(ctx context.Context, p UploadPhotoParams, editors .
 	case 204:
 		return nil
 	}
-	return newAPIError(resp, func(code int, body []byte) any {
+	return newAPIError(resp, "UploadPhoto", func(code int, body []byte) any {
 		switch code {
 		case 400:
 			return decodeAs[Error](body)

@@ -60,7 +60,7 @@ On an annotation error, `gen` prints every problem it finds, each as `file:line:
 - A body parameter keeps its `@Param` name, which go-swagger uses as the field name. The OpenAPI 3.1 document records it as `x-codegen-request-body-name`.
 - A form body becomes `formData` parameters; a file field is `type: file`, and a `collectionFormat(csv)` array is `collectionFormat: csv`. Query arrays are `multi` unless `collectionFormat(csv)` is set; path and header arrays are `csv`.
 - `servers` become `host`, `basePath` and `schemes`. A bearer scheme becomes an API key in the `Authorization` header, as swag writes it.
-- A nullable value is `x-nullable: true`; a nullable reference to a component stays a plain `$ref`. A reference with a description is wrapped in `allOf`. Base64 strings are `format: byte`; binary bodies are `format: binary`, and binary responses are `type: file`.
+- A nullable value is `x-nullable: true`; a nullable reference to a component is a `$ref` with `x-nullable: true` beside it. A reference with a description, default, narrowed enum, format or bound is wrapped in `allOf`, which carries those keywords, since Swagger 2.0 ignores keywords beside `$ref`. A parameter that refers to a component takes the keywords written beside the reference. Base64 strings are `format: byte`; binary bodies are `format: binary`, and binary responses are `type: file`.
 - A response whose media types have different schemas (a file or JSON, by content negotiation) keeps the JSON schema; `produces` lists every type.
 - go-swagger names enum constants after the letters and digits of each value. An enum with two values that have the same letters and digits (`<` and `>`) would give constants with the same name, so it is written as `x-slopapi-enum` and listed in the description instead of `enum`.
 
@@ -123,8 +123,9 @@ c := apiclient.New("https://api.example.com",
 pet, err := c.GetPet(ctx, apiclient.GetPetParams{ID: 42})
 var apiErr *apiclient.APIError
 if errors.As(err, &apiErr) {
-	// apiErr.StatusCode, apiErr.Body, and apiErr.Decoded, which holds the
-	// type documented for that status, for example *apiclient.Error.
+	// apiErr.Operation ("GetPet"), apiErr.StatusCode, apiErr.Body, and
+	// apiErr.Decoded, which holds the type documented for that status, for
+	// example *apiclient.Error.
 }
 ```
 
@@ -134,12 +135,36 @@ Rules of the generated code:
 - Path parameters and required parameters are values. Optional parameters and optional fields are pointers (slices and maps excepted), so a zero value such as `false` can be sent and an absent value is left out; `apiclient.Ptr(v)` makes the pointer. The request body is the `Body` field of the params struct.
 - Arrays in query parameters repeat the parameter; arrays in path and header parameters are comma-separated (OpenAPI simple style). Cookie parameters are sent in one `Cookie` header, unescaped; a value with a byte RFC 6265 does not allow in a cookie is an error rather than being changed.
 - When an operation has one success type, the method returns it. A `default` response with that type, or a `default` response that is the only success description, also covers 2xx statuses that are not listed. A `default` written with `@Failure` (marked `x-slopapi-failure`) is never decoded as success. Every `default` response decodes into `APIError.Decoded` for error statuses. When it has several (for example 200 with one type and 201 with another), the method returns a result struct with `StatusCode` and one field per status. When it has none, the method returns only an error.
-- A response that is not JSON (`{file}`, `image/png`) is returned as `[]byte`. When one status has both a JSON and a binary media type, the client requests JSON.
+- A response that is not JSON is returned as `[]byte` when it is binary (`{file}`, `image/png`) and as `*string` when it is a plain string (`text/plain`, a JWT). When one status has both a JSON and a binary media type, the client requests JSON. A 204 or 205 response is never read, even when a `default` response covers it.
+- When a request body offers JSON and a form, the client sends JSON. A declared `Accept` or `Content-Type` header parameter, when set, replaces the value the client would send.
+- Enum constants take the names in `x-enum-varnames`, which swag writes from the Go constants, as given; a value without one is named after the type and the value.
+- `DefaultBaseURL` is the document's first server URL, when it is absolute.
 - JSON bodies, `application/x-www-form-urlencoded` forms, and `multipart/form-data` forms with file fields are supported.
 - Nullable fields are pointers. A required struct field that would make a type contain itself by value becomes a pointer.
 - Names follow Go conventions for initialisms: `id` becomes `ID`, `JsonError` becomes `JSONError`.
 
 The generator reads the subset of OpenAPI 3.1 that `slopapi gen` writes. Before generating, it checks the document; a construct outside that subset is an error that names its JSON pointer. Examples are `oneOf`, `allOf`, unions other than "X or null", references outside schemas or to other files, status patterns such as `2XX`, empty `content`, `null` where an object is expected, parameter `style`, `explode` other than `false` on a query array, parameters that are not scalars, arrays of scalars, or (in query) maps of scalars, and object bodies with a media type other than JSON or a form.
+
+`-tags a,b` generates only the operations that have one of the tags, and only the schemas, global parameters and global responses they use. A list that matches no operation is an error.
+
+A field set to `null` is read as absent, as `encoding/json` reads it.
+
+### Swagger 2.0 input
+
+`-spec` also takes a Swagger 2.0 document, such as one written by swag or published by a third party. The client generator converts it to OpenAPI 3.1 first and then applies the checks above, so an error names a JSON pointer in that converted form, except for conversion errors, which name one in the Swagger 2.0 document. The conversion:
+
+- turns a body parameter into the request body under each `consumes` type, and `formData` parameters into an object body (multipart when a field is a file);
+- maps `collectionFormat: csv` on a query or form array to one comma-separated value and `multi` to repeated values; `csv` is the only format of a path or header array, and other formats are errors;
+- writes a response schema under the `produces` types that fit it, since Swagger 2.0 lists them per operation: a file (`type: file`, `format: binary`, also by reference) under the non-JSON types, or `application/octet-stream` when there are none, an object or array under the JSON types, with `*/*` read as JSON, and a string under every type; an error object of an operation that produces no JSON type (a PDF endpoint) is read as `application/json`; a binary body parameter likewise takes the non-JSON `consumes` types;
+- reads `default` as an error response when the operation also lists a 2xx response, as go-swagger does, and as the success for any status otherwise;
+- turns `x-nullable` into a null type, `format: byte` into base64, `type: file` and `format: binary` into bytes, an `integer` without a format into `int64` (as go-swagger does), and a boolean `exclusiveMinimum` or `exclusiveMaximum` into the bound it qualifies (dropped when there is no bound), and merges the properties of `allOf` members into one object, a later member's property replacing an earlier one of the same name (swag writes `Response{data=X}` this way); an `allOf` with a single reference and only a description, `x-nullable` or value keywords (`enum`, `default`, bounds) beside it stays that reference;
+- sends each file of a form file array as its own part, whatever its `collectionFormat`;
+- inlines global parameters and responses used by `$ref`, and lets operation parameters override path-level ones;
+- names an operation without `operationId` after its method and path, as go-swagger does: `GET /pets/{id}` becomes `GetPetsID`.
+
+References outside the document or to a missing definition, parameter or response, path item references, `allOf` members that refer back to the schema, `additionalProperties` beside `allOf`, more than one body parameter, collection formats other than `csv` and `multi`, and `trace` operations are errors. `discriminator` and vendor extensions under `paths` are ignored; a schema with a discriminator is generated as the object it describes. A definition that is only a reference back to itself through others (`A` is `B`, `B` is `A`) is `json.RawMessage`. Media types with parameters (`application/json;charset=utf-8`) count as their base type, and requests, form bodies included, send them as written.
+
+A conversion error names a JSON pointer in the Swagger 2.0 document. A later error, from the checks that apply to every document, names one in the converted OpenAPI 3.1 document; `-openapi-out file` writes that document, with `-tags` applied, so the pointer can be followed. It does the same for OpenAPI 3.1 input. A field of the wrong JSON type, such as `"required": "true"`, is an error in either form.
 
 ## Migrating from swag
 

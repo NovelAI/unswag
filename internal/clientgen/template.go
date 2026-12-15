@@ -62,6 +62,8 @@ func New(baseURL string, opts ...Option) *Client {
 // APIError is returned for responses with a status the operation does not
 // document as successful.
 type APIError struct {
+	// Operation is the method that made the call, such as CreatePayment.
+	Operation  string
 	StatusCode int
 	Header     http.Header
 	Body       []byte
@@ -75,7 +77,7 @@ func (e *APIError) Error() string {
 	if len(body) > 512 {
 		body = strings.ToValidUTF8(body[:512], "") + "..." // no cut rune
 	}
-	return fmt.Sprintf("%%d %%s: %%s", e.StatusCode, http.StatusText(e.StatusCode), body)
+	return fmt.Sprintf("%%s: %%d %%s: %%s", e.Operation, e.StatusCode, http.StatusText(e.StatusCode), body)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, header http.Header, body io.Reader, editors []RequestEditor) (*http.Response, error) {
@@ -121,12 +123,12 @@ func decodeAs[T any](body []byte) any {
 	return &v
 }
 
-func newAPIError(resp *http.Response, decode func(int, []byte) any) error {
+func newAPIError(resp *http.Response, operation string, decode func(int, []byte) any) error {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
 	}
-	e := &APIError{StatusCode: resp.StatusCode, Header: resp.Header, Body: body}
+	e := &APIError{Operation: operation, StatusCode: resp.StatusCode, Header: resp.Header, Body: body}
 	if decode != nil {
 		e.Decoded = decode(resp.StatusCode, body)
 	}

@@ -38,6 +38,11 @@ func Generate(doc *oas.Document, pkg string) (map[string][]byte, error) {
 	modelsFile := &file{imports: map[string]bool{}}
 	opsFile := &file{imports: map[string]bool{}}
 	g.cur = modelsFile
+	// A relative server URL ("/" or "/v1") names no host, so it makes no
+	// default.
+	if len(doc.Servers) > 0 && strings.Contains(doc.Servers[0].URL, "://") {
+		modelsFile.p("// DefaultBaseURL is the document's first server, for New.\nconst DefaultBaseURL = %s\n\n", strconv.Quote(doc.Servers[0].URL))
+	}
 	if err := g.emitModels(); err != nil {
 		return nil, err
 	}
@@ -254,14 +259,17 @@ func (g *gen) emitModels() error {
 				if v == nil {
 					continue // null is the nil pointer at use sites
 				}
+				// x-enum-varnames are the server's own constant names
+				// (swag writes them): they are used as given. Values without
+				// one are named after the type and the value.
 				cn := ""
-				if i < len(s.EnumVarNames) {
+				if i < len(s.EnumVarNames) && s.EnumVarNames[i] != "" {
 					cn = goName(s.EnumVarNames[i])
 				} else {
 					cn = goName(fmt.Sprint(v))
-				}
-				if !strings.HasPrefix(cn, name) {
-					cn = name + cn
+					if !strings.HasPrefix(cn, name) {
+						cn = name + cn
+					}
 				}
 				f.p("\t%s %s = %s\n", g.names.take(cn), name, literal(v))
 			}
@@ -277,9 +285,10 @@ func (g *gen) emitModels() error {
 			}
 			comment(f, "", s.Description)
 			t = strings.TrimPrefix(t, "*")
-			if t == name {
-				// A component that is only a reference to itself (type P *P
-				// in Go) has no Go equivalent; it is any JSON value.
+			if t == name || g.aliasCycle(k) {
+				// A component that is only a reference to itself, directly
+				// (type P *P in Go) or through others (A -> B -> A), has no
+				// Go equivalent; it is any JSON value.
 				g.cur.imports["encoding/json"] = true
 				t = "json.RawMessage"
 			}
@@ -638,20 +647,86 @@ func preferredMime(content map[string]*oas.MediaType) string {
 	if len(keys) == 0 {
 		return ""
 	}
-	for _, pref := range []string{"application/json", "application/x-www-form-urlencoded", "multipart/form-data"} {
-		if content[pref] != nil {
-			return pref
+	// JSON first (application/json, then any +json), then forms.
+	for _, k := range keys {
+		if baseMime(k) == "application/json" {
+			return k
 		}
 	}
 	for _, k := range keys {
-		if strings.HasSuffix(k, "+json") {
+		if isJSON(k) {
 			return k
+		}
+	}
+	for _, pref := range []string{"application/x-www-form-urlencoded", "multipart/form-data"} {
+		for _, k := range keys {
+			if baseMime(k) == pref {
+				return k
+			}
 		}
 	}
 	return keys[0]
 }
 
-func isJSON(m string) bool { return m == "application/json" || strings.HasSuffix(m, "+json") }
+// aliasCycle reports whether component k is only a reference that leads
+// back to k through other references (A -> B -> A), which no Go type can
+// express.
+func (g *gen) aliasCycle(k string) bool {
+	seen := map[string]bool{}
+	for name := k; ; {
+		s := g.doc.Components.Schemas[name]
+		if s == nil || s.Ref == "" || seen[name] {
+			return false
+		}
+		seen[name] = true
+		name = s.RefName()
+		if name == k {
+			return true
+		}
+	}
+}
+
+// declaresHeader reports whether op has a header parameter named name.
+func declaresHeader(op *oas.Operation, name string) bool {
+	return slices.ContainsFunc(op.Parameters, func(p *oas.Parameter) bool {
+		return p.In == "header" && strings.EqualFold(p.Name, name)
+	})
+}
+
+// textOrBytes is the Go type of a non-JSON body: string for text (a plain
+// string schema, such as a JWT or text/plain), []byte for binary data.
+func (g *gen) textOrBytes(s *oas.Schema) string {
+	if s == nil {
+		return "[]byte"
+	}
+	if r := g.resolve(s); r != nil {
+		s = r
+	}
+	if s.Type.NonNull() == "string" && s.ContentEncoding == "" && s.ContentMediaType == "" && s.Format != "binary" && s.Format != "byte" {
+		return "string"
+	}
+	return "[]byte"
+}
+
+// noBody reports whether a status never has a response body.
+func noBody(code string) bool { return code == "204" || code == "205" || code == "304" }
+
+// baseMime returns a media type without parameters, in lower case:
+// "application/json;charset=utf-8" is application/json.
+func baseMime(m string) string {
+	m, _, _ = strings.Cut(m, ";")
+	return strings.ToLower(strings.TrimSpace(m))
+}
+
+func isJSON(m string) bool {
+	b := baseMime(m)
+	return b == "application/json" || strings.HasSuffix(b, "+json")
+}
+
+func isForm(m string) bool {
+	b := baseMime(m)
+	return b == "application/x-www-form-urlencoded" || b == "multipart/form-data"
+}
 
 func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operation) error {
 	f := g.cur
@@ -725,7 +800,9 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		}
 		r := op.Responses[code]
 		s := success{code: code}
-		if m := preferredMime(r.Content); m != "" {
+		// 204, 205 and 304 never carry a body (net/http does not send one),
+		// whatever the document says.
+		if m := preferredMime(r.Content); m != "" && !noBody(code) {
 			s.mime = m
 			s.json = isJSON(m)
 			if s.json {
@@ -735,7 +812,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 				}
 				s.goType = t
 			} else {
-				s.goType = "[]byte"
+				s.goType = g.textOrBytes(r.Content[m].Schema)
 			}
 		}
 		succ = append(succ, s)
@@ -763,7 +840,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		defaultEmpty = preferredMime(r.Content) == "" // any other 2xx, without a body
 		if m := preferredMime(r.Content); m != "" {
 			defaultJSON = isJSON(m)
-			defaultType = "[]byte" // a binary or text body, as for explicit successes
+			defaultType = g.textOrBytes(r.Content[m].Schema) // as for explicit successes
 			if defaultJSON {
 				t, err := g.goType(r.Content[m].Schema, name+"Default")
 				if err != nil {
@@ -898,7 +975,13 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		f.p("\tif len(cookies) > 0 {\n\t\theader.Set(\"Cookie\", strings.Join(cookies, \"; \"))\n\t}\n")
 	}
 	if len(accept) > 0 {
-		f.p("\theader.Set(\"Accept\", %s)\n", strconv.Quote(strings.Join(accept, ", ")))
+		// A declared Accept parameter (an API version chosen by media
+		// type) wins over the computed one.
+		if declaresHeader(op, "Accept") {
+			f.p("\tif header.Get(\"Accept\") == \"\" {\n\t\theader.Set(\"Accept\", %s)\n\t}\n", strconv.Quote(strings.Join(accept, ", ")))
+		} else {
+			f.p("\theader.Set(\"Accept\", %s)\n", strconv.Quote(strings.Join(accept, ", ")))
+		}
 	}
 
 	// Body.
@@ -917,7 +1000,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		switch {
 		case isJSON(bodyMime):
 			f.p("%s\tb, err := jsonBody(%s)\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n", open, ref, open, open, zero, open, open)
-		case bodyMime == "application/x-www-form-urlencoded" || bodyMime == "multipart/form-data":
+		case isForm(bodyMime):
 			si := g.structs[g.resolve(bodySchema)]
 			if si == nil {
 				return fmt.Errorf("form body must be an object with properties")
@@ -925,7 +1008,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 			if err := g.layout(si); err != nil {
 				return err
 			}
-			f.p("%s\tform := newFormBody(%t)\n", open, bodyMime == "multipart/form-data")
+			f.p("%s\tform := newFormBody(%t)\n", open, baseMime(bodyMime) == "multipart/form-data")
 			enc := op.RequestBody.Content[bodyMime].Encoding
 			for _, fi := range si.fields {
 				expr := ref + "." + fi.goName
@@ -940,12 +1023,24 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 				}
 				g.emitParamSet(f, expr, fi.goType, add+strconv.Quote(fi.json)+", %s)", !fi.required)
 			}
-			f.p("%s\tb, ct, err := form.finish()\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n%s\theader.Set(\"Content-Type\", ct)\n", open, open, open, zero, open, open, open)
+			// multipart sends the type form.finish returns, which carries the
+			// boundary; a urlencoded form sends the declared type, with any
+			// parameters (charset).
+			multipart := baseMime(bodyMime) == "multipart/form-data"
+			ct, set := "ct", "ct"
+			if !multipart {
+				ct, set = "_", strconv.Quote(bodyMime)
+			}
+			f.p("%s\tb, %s, err := form.finish()\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n%s\theader.Set(\"Content-Type\", %s)\n", open, ct, open, open, zero, open, open, open, set)
 		default:
 			f.p("%s\tbody = rawBody(%s)\n", open, ref)
 		}
-		if bodyMime != "application/x-www-form-urlencoded" && bodyMime != "multipart/form-data" {
-			f.p("%s\theader.Set(\"Content-Type\", %s)\n", open, strconv.Quote(bodyMime))
+		if !isForm(bodyMime) {
+			if declaresHeader(op, "Content-Type") {
+				f.p("%s\tif header.Get(\"Content-Type\") == \"\" {\n%s\t\theader.Set(\"Content-Type\", %s)\n%s\t}\n", open, open, strconv.Quote(bodyMime), open)
+			} else {
+				f.p("%s\theader.Set(\"Content-Type\", %s)\n", open, strconv.Quote(bodyMime))
+			}
 		}
 		if open != "" {
 			f.p("\t}\n")
@@ -972,10 +1067,15 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		case !s.json:
 			f.p("\t\tb, err := io.ReadAll(resp.Body)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n")
 			f.imports["io"] = true
+			val := "b"
+			if s.goType == "string" {
+				f.p("\t\ttext := string(b)\n")
+				val = "&text"
+			}
 			if mode == "result" {
-				f.p("\t\treturn &%s{StatusCode: resp.StatusCode, Status%s: b}, nil\n", resultName, s.code)
+				f.p("\t\treturn &%s{StatusCode: resp.StatusCode, Status%s: %s}, nil\n", resultName, s.code, val)
 			} else {
-				f.p("\t\treturn b, nil\n")
+				f.p("\t\treturn %s, nil\n", val)
 			}
 		default:
 			f.p("\t\tvar out %s\n\t\tif err := decodeJSON(resp.Body, &out); err != nil {\n\t\t\treturn nil, err\n\t\t}\n", s.goType)
@@ -996,7 +1096,17 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 	if len(succ) > 0 {
 		f.p("\t}\n")
 	}
+	// A default success covers 204 and 205 too, which carry no body.
 	switch {
+	case defaultIsSuccess:
+		f.p("\tif resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {\n\t\treturn nil, nil\n\t}\n")
+	case defaultInResult:
+		f.p("\tif resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {\n\t\treturn &%s{StatusCode: resp.StatusCode}, nil\n\t}\n", resultName)
+	}
+	switch {
+	case defaultIsSuccess && !defaultJSON && defaultType == "string":
+		f.imports["io"] = true
+		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\tb, err := io.ReadAll(resp.Body)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\ttext := string(b)\n\t\treturn &text, nil\n\t}\n")
 	case defaultIsSuccess && !defaultJSON:
 		f.imports["io"] = true
 		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\treturn io.ReadAll(resp.Body)\n\t}\n")
@@ -1009,7 +1119,11 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		}
 	case defaultInResult && !defaultJSON:
 		f.imports["io"] = true
-		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\tb, err := io.ReadAll(resp.Body)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\treturn &%s{StatusCode: resp.StatusCode, Default: b}, nil\n\t}\n", resultName)
+		val, conv := "b", ""
+		if defaultType == "string" {
+			val, conv = "&text", "\t\ttext := string(b)\n"
+		}
+		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\tb, err := io.ReadAll(resp.Body)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n%s\t\treturn &%s{StatusCode: resp.StatusCode, Default: %s}, nil\n\t}\n", conv, resultName, val)
 	case defaultInResult:
 		val := "&out"
 		if nilable(defaultType) {
@@ -1023,11 +1137,11 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 	case mode == "none" && (len(succ) == 0 || defaultEmpty):
 		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\treturn nil\n\t}\n")
 	}
-	dec, err := g.errorDecoder(op)
+	dec, err := g.errorDecoder(name, op)
 	if err != nil {
 		return err
 	}
-	f.p("\treturn %snewAPIError(resp, %s)\n}\n\n", zero, dec)
+	f.p("\treturn %snewAPIError(resp, %s, %s)\n}\n\n", zero, strconv.Quote(name), dec)
 	return nil
 }
 
@@ -1094,11 +1208,11 @@ func (g *gen) emitParamSet(f *file, expr, goType, target string, optional bool) 
 // errorDecoder returns a func literal that decodes documented error bodies.
 // A "default" response is included even when it also describes success: it
 // covers every status not listed, errors included.
-func (g *gen) errorDecoder(op *oas.Operation) (string, error) {
+func (g *gen) errorDecoder(name string, op *oas.Operation) (string, error) {
 	byType := map[string][]string{}
 	var order []string
 	for _, code := range oas.SortedKeys(op.Responses) {
-		if len(code) == 3 && code[0] == '2' {
+		if len(code) == 3 && code[0] == '2' || noBody(code) {
 			continue
 		}
 		r := op.Responses[code]
@@ -1106,7 +1220,9 @@ func (g *gen) errorDecoder(op *oas.Operation) (string, error) {
 		if m == "" || !isJSON(m) {
 			continue
 		}
-		t, err := g.goType(r.Content[m].Schema, "Error")
+		// An inline error body is named after the operation and status,
+		// like a success body, so its name does not depend on the others.
+		t, err := g.goType(r.Content[m].Schema, name+"Response"+strings.ToUpper(code[:1])+code[1:])
 		if err != nil {
 			return "", fmt.Errorf("response %s: %v", code, err)
 		}

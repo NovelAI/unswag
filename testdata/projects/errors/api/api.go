@@ -294,3 +294,9 @@ func FormFormat(w http.ResponseWriter, r *http.Request) {}
 //	@Success	200
 //	@Router		/odd-header [get]
 func OddHeader(w http.ResponseWriter, r *http.Request) {}
+
+// NoContent godoc
+//
+//	@Success	204	{string}	string	"done"
+//	@Router		/no-content [post]
+func NoContent(w http.ResponseWriter, r *http.Request) {}

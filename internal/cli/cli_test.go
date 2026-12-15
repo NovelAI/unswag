@@ -125,8 +125,6 @@ func read(t *testing.T, path string) []byte {
 	return b
 }
 
-// validateOAS checks a document against the official OpenAPI 3.1 schema,
-// including the OAS schema dialect for every schema object.
 // validateSwagger2 validates a document against the Swagger 2.0 JSON
 // schema (vendored from github.com/go-openapi/spec, Apache 2.0).
 func validateSwagger2(t *testing.T, spec []byte) {
@@ -152,6 +150,8 @@ func validateSwagger2(t *testing.T, spec []byte) {
 	}
 }
 
+// validateOAS checks a document against the official OpenAPI 3.1 schema,
+// including the OAS schema dialect for every schema object.
 func validateOAS(t *testing.T, spec []byte) {
 	t.Helper()
 	c := jsonschema.NewCompiler()
@@ -565,6 +565,364 @@ func TestSwagger2Unsupported(t *testing.T) {
 	}
 }
 
+// TestClientFromSwagger2 generates a client from a Swagger 2.0 document
+// and runs it against a server: allOf merged into one struct, x-nullable,
+// format byte, a global parameter and response by $ref, a path-level
+// parameter, csv query, header and form arrays, media types with a charset,
+// a multipart file, a file response, operations named from method and path,
+// and -tags keeping only the tagged operations and the schemas they use. A
+// document written by swag generates a client that compiles.
+func TestClientFromSwagger2(t *testing.T) {
+	spec := `{"swagger": "2.0", "info": {"title": "duplicate keys keep the last", "title": "T", "version": "1"},
+	  "host": "example.com", "basePath": "/v1", "schemes": ["https"],
+	  "consumes": ["application/json;charset=utf-8"], "produces": ["application/json;charset=utf-8"],
+	  "securityDefinitions": {"Key": {"type": "apiKey", "in": "header", "name": "X-Key"}},
+	  "parameters": {"Trace": {"name": "X-Trace", "in": "header", "type": "array", "items": {"type": "string"}}},
+	  "responses": {"Problem": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}},
+	    "OtherResp": {"description": "only for a dropped operation", "schema": {"$ref": "#/definitions/Unused2"}}},
+	  "definitions": {
+	    "Problem": {"type": "object", "properties": {"msg": {"type": "string"}}},
+	    "Base": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer", "format": "int64"}}},
+	    "Item": {"allOf": [{"$ref": "#/definitions/Base"}, {"type": "object", "properties": {
+	      "name": {"type": "string", "x-nullable": true}, "data": {"type": "string", "format": "byte"},
+	      "parent": {"allOf": [{"$ref": "#/definitions/Base"}], "x-nullable": true, "description": "a nullable, described reference"}}}]},
+	    "Envelope": {"type": "object", "properties": {"ok": {"type": "boolean"}, "data": {}}},
+	    "Unused": {"type": "object", "properties": {"x": {"type": "string"}}},
+	    "Unused2": {"type": "object", "properties": {"y": {"type": "string"}}}
+	  },
+	  "paths": {
+	    "/items/{id}": {
+	      "parameters": [{"name": "id", "in": "path", "required": true, "type": "integer", "format": "int64"}],
+	      "post": {"tags": ["items"], "parameters": [
+	          {"$ref": "#/parameters/Trace"},
+	          {"name": "tags", "in": "query", "type": "array", "items": {"type": "string"}},
+	          {"name": "item", "in": "body", "required": true, "schema": {"$ref": "#/definitions/Item"}}],
+	        "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Item"}}, "400": {"$ref": "#/responses/Problem"},
+	          "default": {"description": "any other error", "schema": {"$ref": "#/definitions/Problem"}}}}},
+	    "x-vendor": {"ignored": true},
+	    "/download": {"get": {"tags": ["files"], "responses": {"200": {"description": "a file; no produces", "schema": {"type": "file"}}}}},
+	    "/envelope": {"get": {"tags": ["items"], "produces": ["*/*"], "responses": {"200": {"description": "swag's Response{data=Item}",
+	      "schema": {"allOf": [{"$ref": "#/definitions/Envelope"}, {"type": "object", "properties": {"data": {"$ref": "#/definitions/Item"}}}]}}}}},
+	    "/login": {"post": {"tags": ["items"], "consumes": ["application/x-www-form-urlencoded; charset=utf-8"],
+	      "parameters": [{"name": "user", "in": "formData", "type": "string", "required": true}],
+	      "responses": {"204": {"description": "a 204 never has a body, whatever its schema says", "schema": {"type": "string"}}}}},
+	    "/upload": {"post": {"tags": ["files"], "consumes": ["multipart/form-data"], "produces": ["application/octet-stream"],
+	      "parameters": [{"name": "file", "in": "formData", "type": "file", "required": true},
+	        {"name": "ids", "in": "formData", "type": "array", "items": {"type": "string"}},
+	        {"name": "more", "in": "formData", "type": "array", "items": {"type": "file"}, "collectionFormat": "csv"}],
+	      "responses": {"200": {"description": "the file back", "schema": {"type": "file"}}}}},
+	    "/other": {"get": {"tags": ["other"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Unused"}}, "404": {"$ref": "#/responses/OtherResp"}}}}
+	  }}`
+	dir := t.TempDir()
+	files := map[string]string{
+		"swagger.json": spec,
+		"go.mod":       "module example.com/sw2\n\ngo 1.27\n",
+		"run_test.go": `package sw2
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/sw2/c"
+)
+
+func TestRun(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/items/7":
+			if r.Header.Get("Content-Type") != "application/json;charset=utf-8" || r.Header.Get("X-Trace") != "a,b" || r.URL.RawQuery != "tags=x%2Cy" {
+				t.Errorf("request: %q %q %q", r.Header.Get("Content-Type"), r.Header.Get("X-Trace"), r.URL.RawQuery)
+			}
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			w.Header().Set("Content-Type", "application/json;charset=utf-8")
+			if in["id"] == json.Number("8") || in["id"] == float64(8) {
+				w.WriteHeader(500)
+				w.Write([]byte(` + "`" + `{"msg":"default"}` + "`" + `))
+				return
+			}
+			if in["name"] == nil {
+				w.WriteHeader(400)
+				w.Write([]byte(` + "`" + `{"msg":"no name"}` + "`" + `))
+				return
+			}
+			json.NewEncoder(w).Encode(in)
+		case "/v1/upload":
+			f, _, err := r.FormFile("file")
+			if err != nil || r.FormValue("ids") != "x,y" || len(r.MultipartForm.File["more"]) != 2 {
+				t.Errorf("upload: %v, ids %q, %d more files", err, r.FormValue("ids"), len(r.MultipartForm.File["more"]))
+				return
+			}
+			b, _ := io.ReadAll(f)
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write(b)
+		case "/v1/download":
+			if r.Header.Get("Accept") != "application/octet-stream" {
+				t.Errorf("download Accept: %q", r.Header.Get("Accept"))
+			}
+			w.Write([]byte("PDF bytes"))
+		case "/v1/envelope":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(` + "`" + `{"ok":true,"data":{"id":3}}` + "`" + `))
+		case "/v1/login":
+			if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded; charset=utf-8" || r.FormValue("user") != "u" {
+				t.Errorf("login: %q %q", r.Header.Get("Content-Type"), r.FormValue("user"))
+			}
+			w.WriteHeader(204)
+		}
+	}))
+	defer srv.Close()
+	cl := c.New(srv.URL + "/v1")
+	item, err := cl.PostItemsID(t.Context(), c.PostItemsIDParams{ID: 7, XTrace: []string{"a", "b"}, Tags: []string{"x", "y"},
+		Body: c.Item{ID: 7, Name: c.Ptr("n"), Data: []byte("hi")}})
+	if err != nil || item.ID != 7 || *item.Name != "n" || string(item.Data) != "hi" {
+		t.Errorf("item: %+v, %v", item, err)
+	}
+	_, err = cl.PostItemsID(t.Context(), c.PostItemsIDParams{ID: 7, XTrace: []string{"a", "b"}, Tags: []string{"x", "y"}, Body: c.Item{ID: 7}})
+	var apiErr *c.APIError
+	if !errors.As(err, &apiErr) || *apiErr.Decoded.(*c.Problem).Msg != "no name" {
+		t.Errorf("400: %v", err)
+	}
+	// default is an error beside a success: the method returns the item.
+	_, err = cl.PostItemsID(t.Context(), c.PostItemsIDParams{ID: 7, XTrace: []string{"a", "b"}, Tags: []string{"x", "y"}, Body: c.Item{ID: 8, Name: c.Ptr("n")}})
+	if !errors.As(err, &apiErr) || *apiErr.Decoded.(*c.Problem).Msg != "default" {
+		t.Errorf("default: %v", err)
+	}
+	var _ *c.Base = c.Item{}.Parent // a nullable, described reference is a pointer
+	b, err := cl.PostUpload(t.Context(), c.PostUploadParams{Body: c.PostUploadBody{File: []byte("data"), IDs: []string{"x", "y"}, More: [][]byte{[]byte("1"), []byte("2")}}})
+	if err != nil || string(b) != "data" {
+		t.Errorf("upload: %q, %v", b, err)
+	}
+	if d, err := cl.GetDownload(t.Context(), c.GetDownloadParams{}); err != nil || string(d) != "PDF bytes" {
+		t.Errorf("download: %q, %v", d, err)
+	}
+	if e, err := cl.GetEnvelope(t.Context(), c.GetEnvelopeParams{}); err != nil || !*e.Ok || e.Data.ID != 3 {
+		t.Errorf("envelope: %+v, %v", e, err)
+	}
+	if err := cl.PostLogin(t.Context(), c.PostLoginParams{Body: c.PostLoginBody{User: "u"}}); err != nil {
+		t.Errorf("login: %v", err)
+	}
+}
+`,
+	}
+	for n, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustRun(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(dir, "c"), "-tags", "items,files")
+	models := string(read(t, filepath.Join(dir, "c", "models.go")))
+	if strings.Contains(models, "Unused") || strings.Contains(string(read(t, filepath.Join(dir, "c", "operations.go"))), "GetOther") {
+		// Unused2 is reachable only through a global response of the
+		// dropped operation.
+		t.Error("-tags kept an untagged operation or its schema")
+	}
+	goTest(t, dir, "./...")
+
+	// A document swag wrote: definitions, body parameters named json, no
+	// operationIds.
+	compileClient(t, filepath.Join(projects, "swagstyle", "swagger.json"))
+
+	// What has no OpenAPI 3.1 equivalent is an error with its pointer in
+	// the Swagger 2.0 document.
+	for name, c := range map[string]struct{ doc, want string }{
+		"collection format": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"parameters": [
+		    {"name": "q", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "ssv"}], "responses": {"200": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/get/parameters/0/collectionFormat: collectionFormat ssv is not supported`},
+		"paths of the wrong type": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": []}`,
+			`#/paths: must be an object`},
+		"two body parameters": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"post": {"parameters": [
+		    {"name": "a", "in": "body", "schema": {"type": "string"}}, {"name": "b", "in": "body", "schema": {"type": "string"}}],
+		    "responses": {"204": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/post/parameters/1: an operation can have only one body parameter`},
+		"missing definition": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Nope"}}}}}}}`,
+			`#/paths/~1x/get/responses/200/schema/$ref: no definition "#/definitions/Nope"`},
+		"allOf cycle": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {
+		    "A": {"allOf": [{"$ref": "#/definitions/B"}, {"properties": {"a": {"type": "string"}}}]},
+		    "B": {"allOf": [{"$ref": "#/definitions/A"}, {"properties": {"b": {"type": "string"}}}]}}}`,
+			`allOf members refer back to`},
+		"trace": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"trace": {"responses": {"200": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/trace: Swagger 2.0 has no trace operations`},
+		"mistyped field": {`{"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"operationId": "X",
+		    "parameters": [{"name": "q", "in": "query", "required": "true", "schema": {"type": "string"}}], "responses": {"204": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/get/parameters/0/required: want a boolean, got a string`},
+	} {
+		p := filepath.Join(t.TempDir(), "swagger.json")
+		if err := os.WriteFile(p, []byte(c.doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, stderr, code := slopapi(t, "client", "-spec", p, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, c.want) {
+			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
+		}
+	}
+	// A validation error in the converted document names the file
+	// -openapi-out writes, which the pointer refers to.
+	bad := filepath.Join(t.TempDir(), "swagger.json")
+	if err := os.WriteFile(bad, []byte(`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"parameters": [
+	    {"name": "q", "in": "query", "type": "array", "items": {"type": "array", "items": {"type": "string"}}}], "responses": {"200": {"description": "ok"}}}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conv := filepath.Join(t.TempDir(), "openapi.json")
+	if _, stderr, code := slopapi(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c"), "-openapi-out", conv); code != 1 || !strings.Contains(stderr, conv) {
+		t.Errorf("-openapi-out: exit %d, stderr %q", code, stderr)
+	}
+	if _, err := os.Stat(conv); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestClientFromSwagger2Edges runs a client generated with -tags from a
+// Swagger 2.0 document whose names, media types and statuses need care:
+// escaped definition names, a binary definition by reference, a JSON
+// error from a PDF endpoint, a declared Accept header, text, a default
+// success answered with 204, and reference cycles. Constraints survive
+// in the -openapi-out document.
+func TestClientFromSwagger2Edges(t *testing.T) {
+	spec := `{"swagger": "2.0", "info": {"title": "T & <b>", "version": "1"}, "host": "api.example.com", "basePath": "/v1",
+	  "parameters": {"Unused": {"name": "u", "in": "query", "type": "string"}},
+	  "definitions": {
+	    "A/B": {"type": "object", "properties": {"x": {"type": "integer"}, "kind": {"$ref": "#/definitions/Kind"}}},
+	    "Kind": {"type": "string", "enum": ["a", "b"], "x-enum-varnames": ["Alpha", "Beta"]},
+	    "File": {"type": "string", "format": "binary"},
+	    "Problem": {"type": "object", "properties": {"msg": {"type": "string"}}},
+	    "Loop1": {"$ref": "#/definitions/Loop2"}, "Loop2": {"$ref": "#/definitions/Loop1"},
+	    "Num": {"type": "number", "exclusiveMinimum": true, "multipleOf": 2, "discriminator": "ignored"}
+	  },
+	  "paths": {
+	    "/ab": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/A~1B"}},
+	      "304": {"description": "not modified", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/file": {"get": {"tags": ["e"], "produces": ["application/json", "application/octet-stream"],
+	      "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/File"}}}}},
+	    "/pdf": {"get": {"tags": ["e"], "produces": ["application/pdf"], "responses": {"200": {"description": "ok", "schema": {"type": "file"}},
+	      "400": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}}}}},
+	    "/multi": {"post": {"tags": ["e"], "consumes": ["Multipart/Form-Data"], "parameters": [{"name": "a", "in": "formData", "type": "string"}],
+	      "responses": {"204": {"description": "ok"}}}},
+	    "/def": {"get": {"tags": ["e"], "responses": {"default": {"description": "any", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/accept": {"get": {"tags": ["e"], "produces": ["application/vnd.v2+json"], "parameters": [{"name": "Accept", "in": "header", "type": "string"}],
+	      "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/text": {"get": {"tags": ["e"], "produces": ["text/plain"], "responses": {"200": {"description": "ok", "schema": {"type": "string"}}}}},
+	    "/loop": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Loop1"}}}}},
+	    "/num": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Num"}}}}},
+	    "/other": {"get": {"tags": ["other"], "parameters": [{"$ref": "#/parameters/Unused"}], "responses": {"204": {"description": "ok"}}}}
+	  }}`
+	dir := t.TempDir()
+	files := map[string]string{
+		"swagger.json": spec,
+		"go.mod":       "module example.com/sw2e\n\ngo 1.27\n",
+		"run_test.go": `package sw2e
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"example.com/sw2e/c"
+)
+
+func TestRun(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/ab", "/v1/accept":
+			if want := map[string]string{"/v1/ab": "application/json", "/v1/accept": "application/vnd.v3+json"}[r.URL.Path]; r.Header.Get("Accept") != want {
+				t.Errorf("%s Accept: %q", r.URL.Path, r.Header.Get("Accept"))
+			}
+			w.Write([]byte(` + "`" + `{"x": 9007199254740993, "kind": "b"}` + "`" + `))
+		case "/v1/file":
+			if r.Header.Get("Accept") != "application/octet-stream" {
+				t.Errorf("file Accept: %q", r.Header.Get("Accept"))
+			}
+			w.Write([]byte("raw"))
+		case "/v1/pdf":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(400)
+			w.Write([]byte(` + "`" + `{"msg": "no pdf"}` + "`" + `))
+		case "/v1/multi":
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data; boundary=") || r.FormValue("a") != "v" {
+				t.Errorf("multi: %q %q", r.Header.Get("Content-Type"), r.FormValue("a"))
+			}
+			w.WriteHeader(204)
+		case "/v1/def":
+			w.WriteHeader(204)
+		case "/v1/text":
+			w.Write([]byte("hello"))
+		}
+	}))
+	defer srv.Close()
+	cl := c.New(srv.URL + "/v1")
+	if c.DefaultBaseURL != "https://api.example.com/v1" {
+		t.Errorf("DefaultBaseURL %q", c.DefaultBaseURL)
+	}
+	// An integer without a format is int64; x-enum-varnames are the constants.
+	ab, err := cl.GetAb(t.Context(), c.GetAbParams{})
+	if err != nil || *ab.X != 9007199254740993 || *ab.Kind != c.Beta {
+		t.Errorf("ab: %+v, %v", ab, err)
+	}
+	if ab, err := cl.GetAccept(t.Context(), c.GetAcceptParams{Accept: c.Ptr("application/vnd.v3+json")}); err != nil || *ab.X != 9007199254740993 {
+		t.Errorf("accept: %+v, %v", ab, err)
+	}
+	if b, err := cl.GetFile(t.Context(), c.GetFileParams{}); err != nil || string(b) != "raw" {
+		t.Errorf("file: %q, %v", b, err)
+	}
+	_, err = cl.GetPdf(t.Context(), c.GetPdfParams{})
+	var apiErr *c.APIError
+	if !errors.As(err, &apiErr) || apiErr.Operation != "GetPdf" || *apiErr.Decoded.(*c.Problem).Msg != "no pdf" {
+		t.Errorf("pdf: %v", err)
+	}
+	if err := cl.PostMulti(t.Context(), c.PostMultiParams{Body: &c.PostMultiBody{A: c.Ptr("v")}}); err != nil {
+		t.Errorf("multi: %v", err)
+	}
+	if d, err := cl.GetDef(t.Context(), c.GetDefParams{}); err != nil || d != nil {
+		t.Errorf("default answered with 204: %v, %v", d, err)
+	}
+	if s, err := cl.GetText(t.Context(), c.GetTextParams{}); err != nil || *s != "hello" {
+		t.Errorf("text: %v, %v", s, err)
+	}
+	var _ c.Loop1 // a reference cycle compiles
+}
+`,
+	}
+	for n, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conv := filepath.Join(dir, "openapi.json")
+	mustRun(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(dir, "c"), "-tags", "e", "-openapi-out", conv)
+	if ops := string(read(t, filepath.Join(dir, "c", "operations.go"))); strings.Contains(ops, "case 304") || strings.Contains(ops, "GetOther") {
+		t.Error("a 304 decodes a body, or -tags kept an untagged operation")
+	}
+	out := string(read(t, conv))
+	for _, want := range []string{`"$ref": "#/components/schemas/A~1B"`, `"title": "T & <b>"`, `"multipleOf": 2`, `"format": "int64"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("-openapi-out lacks %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "exclusiveMinimum") || strings.Contains(out, `"parameters": {`) {
+		t.Errorf("-openapi-out keeps exclusiveMinimum without a minimum, or the unused global parameter:\n%s", out)
+	}
+	goTest(t, dir, "./...")
+
+	// A misspelt tag and a malformed required list are errors, not an
+	// empty client and a panic.
+	if _, stderr, code := slopapi(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(t.TempDir(), "c"), "-tags", "E"); code != 1 || !strings.Contains(stderr, "no operation has any of the tags E") {
+		t.Errorf("misspelt tag: exit %d, stderr %q", code, stderr)
+	}
+	bad := filepath.Join(t.TempDir(), "swagger.json")
+	if err := os.WriteFile(bad, []byte(`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {
+	    "A": {"allOf": [{"type": "object", "required": [{}], "properties": {"a": {"type": "string"}}}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := slopapi(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "#/definitions/A/allOf: a required entry must be a string") {
+		t.Errorf("required entry: exit %d, stderr %q", code, stderr)
+	}
+}
+
 // TestJSONRules generates schemas for types that exercise encoding/json's
 // field rules, then validates the JSON that encoding/json actually produces
 // for those types against the generated schemas.
@@ -835,7 +1193,8 @@ func TestMigrateSwagRewrites(t *testing.T) {
 			"//\t@Param\tids\tquery\t[]string\tfalse\t\"IDs\"\n" +
 			"//\t@Param\tmany\tquery\t[]string\tfalse\t\"Many\"\tcollectionFormat(multi)\n" +
 			"//\t@Param\ttags\tformData\t[]string\tfalse\t\"Tags\"\n" +
-			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\n//@Router\t/list [post]\nfunc List() {}\n",
+			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\t{string}\tstring\t\"done\"\n//@Router\t/list [post]\nfunc List() {}\n" +
+			"\n// Get godoc\n//\n// @Summary Get\n// @Success 200,204 {object} Item \"item\"\n// @Router /get [get]\nfunc Get() {}\n\ntype Item struct{ A int }\n",
 		"crlf.go": "package main\r\n\r\nfunc setup() {}\r\n\r\n//\t@Body\tjson\r\n//\t@Accept\tjson\r\n//\t@Success\t204\r\n//\t@Router\t/crlf [post]\r\nfunc C() {}\r\n",
 	}
 	for n, c := range files {
@@ -852,7 +1211,8 @@ func TestMigrateSwagRewrites(t *testing.T) {
 	// Tab runs vary with alignment; compare with each run as one space.
 	flat := regexp.MustCompile(`\t+`).ReplaceAllString(op, " ")
 	for _, want := range []string{"// @Summary List", `"one of Enums(a) maybe" enums(A,B)`, `example(Enums(a)) enums(a,b)`,
-		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, "// @Router /list [post]"} {
+		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, `// @Success 204 "done"`, "// @Router /list [post]",
+		"// @Success 200 {object} Item \"item\"\n// @Success 204 \"item\"\n"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("op.go lacks %q:\n%s", want, op)
 		}

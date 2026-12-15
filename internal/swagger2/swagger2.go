@@ -306,7 +306,7 @@ func (c *converter) operation(ptr string, op *oas.Operation) *operation {
 				o.Produces = append(o.Produces, m)
 			}
 			s := c.responseSchema(rp+"/content/"+esc(m)+"/schema", r.Content[m].Schema)
-			if jsonSchema == nil && (m == "application/json" || strings.HasSuffix(m, "+json")) {
+			if jsonSchema == nil && isJSONMedia(m) {
 				jsonSchema = s
 			}
 			b, _ := marshal(s)
@@ -332,7 +332,7 @@ func (c *converter) operation(ptr string, op *oas.Operation) *operation {
 			if out.Headers == nil {
 				out.Headers = map[string]*header{}
 			}
-			out.Headers[name] = &header{Description: h.Description, simple: *sm}
+			out.Headers[name] = &header{Description: withEnumNote(h.Description, sm), simple: *sm}
 		}
 		o.Responses[code] = out
 	}
@@ -359,7 +359,7 @@ func (c *converter) parameter(ptr string, p *oas.Parameter) *parameter {
 			sm.CollectionFormat = "csv" // query with explode false; path and header (simple style)
 		}
 	}
-	return &parameter{Name: p.Name, In: p.In, Description: p.Description, Required: p.Required, simple: *sm}
+	return &parameter{Name: p.Name, In: p.In, Description: withEnumNote(p.Description, sm), Required: p.Required, simple: *sm}
 }
 
 // body returns the body parameter, or the formData parameters of a form
@@ -369,11 +369,11 @@ func (c *converter) body(ptr string, rb *oas.RequestBody) []*parameter {
 	jsonMedia, formMedia := "", ""
 	for _, m := range oas.SortedKeys(rb.Content) {
 		switch {
-		case m == "application/json" || strings.HasSuffix(m, "+json"):
+		case isJSONMedia(m):
 			if jsonMedia == "" {
 				jsonMedia = m
 			}
-		case m == "application/x-www-form-urlencoded" || m == "multipart/form-data":
+		case isFormMedia(m):
 			formMedia = m
 		}
 	}
@@ -413,7 +413,7 @@ func (c *converter) formParams(ptr string, mt *oas.MediaType) []*parameter {
 				sm.CollectionFormat = "multi"
 			}
 		}
-		out = append(out, &parameter{Name: k, In: "formData", Description: ps.Description, Required: slices.Contains(obj.Required, k), simple: *sm})
+		out = append(out, &parameter{Name: k, In: "formData", Description: withEnumNote(ps.Description, sm), Required: slices.Contains(obj.Required, k), simple: *sm})
 	}
 	return out
 }
@@ -422,6 +422,7 @@ func (c *converter) formParams(ptr string, mt *oas.MediaType) []*parameter {
 // header: a scalar or an array of scalars, with components inlined. form
 // allows a file (type: file).
 func (c *converter) simple(ptr string, s *oas.Schema, form bool) *simple {
+	use := s // the schema at the use site, which may add keywords to a reference
 	s = c.deref(s)
 	if s == nil {
 		c.bad(ptr, "missing schema")
@@ -435,6 +436,30 @@ func (c *converter) simple(ptr string, s *oas.Schema, form bool) *simple {
 		out.Example = s.Examples[0]
 	}
 	out.Enum, out.EnumVarNames, out.Values = setEnum(s)
+	// A default, narrowed enum, example or bound written beside a
+	// reference (@Param mode query Mode false "" default(a)) belongs to
+	// this parameter and replaces the component's.
+	if use != s && use != nil {
+		if use.Default != nil {
+			out.Default = use.Default
+		}
+		if len(use.Examples) > 0 {
+			out.Example = use.Examples[0]
+		}
+		if len(use.Enum) > 0 {
+			out.Enum, out.EnumVarNames, out.Values = setEnum(use)
+		}
+		for _, b := range []struct{ dst, src **float64 }{{&out.Minimum, &use.Minimum}, {&out.Maximum, &use.Maximum}} {
+			if *b.src != nil {
+				*b.dst = *b.src
+			}
+		}
+		for _, b := range []struct{ dst, src **int }{{&out.MinLength, &use.MinLength}, {&out.MaxLength, &use.MaxLength}, {&out.MinItems, &use.MinItems}, {&out.MaxItems, &use.MaxItems}} {
+			if *b.src != nil {
+				*b.dst = *b.src
+			}
+		}
+	}
 	switch t := s.Type.NonNull(); t {
 	case "string":
 		out.Type, out.Format = "string", s.Format
@@ -526,19 +551,29 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 			c.bad(ptr+"/anyOf", "only anyOf [X, {type: null}] can be written in Swagger 2.0")
 			return nil
 		}
-		out := c.schema(ptr+"/anyOf", x)
-		if out == nil {
+		inner := c.schema(ptr+"/anyOf", x)
+		if inner == nil {
 			return nil
 		}
-		// A nullable reference stays a reference, as swag writes a pointer
-		// to a struct: Swagger 2.0 ignores keywords beside $ref.
-		if out.Ref == "" {
-			out.Nullable = true
+		if inner.Ref == "" && inner.AllOf == nil {
+			inner.Nullable = true
+			c.siblings(inner, s)
+			return inner
 		}
-		if out.Description == "" {
-			out.Description = s.Description
+		// A nullable reference: x-nullable beside the $ref, which go-swagger
+		// and the client reader honour, or, with other keywords to keep
+		// (a description, default, narrowed enum), on an allOf wrapper,
+		// since Swagger 2.0 ignores keywords beside $ref.
+		wrapper := inner
+		if inner.Ref != "" {
+			wrapper = &schema{AllOf: []*schema{inner}}
 		}
-		return out
+		c.siblings(wrapper, s)
+		wrapper.Nullable = true
+		if inner.Ref != "" && wrapper.Description == "" && wrapper.Default == nil && wrapper.Example == nil && wrapper.Enum == nil && wrapper.Values == nil && wrapper.Format == "" && !hasBounds(wrapper) {
+			return &schema{Ref: inner.Ref, Nullable: true}
+		}
+		return wrapper
 	}
 	out := &schema{
 		Format: s.Format, Description: s.Description, Required: s.Required,
@@ -555,11 +590,12 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 	if s.Ref != "" {
 		ref := &schema{Ref: "#/definitions/" + s.RefName()}
 		// Keywords beside a $ref are ignored in Swagger 2.0; swag wraps the
-		// reference in allOf to keep a description.
-		if out.Description == "" && out.Default == nil && out.Example == nil {
+		// reference in allOf to keep a description. An enum beside it (a
+		// validate:"oneof" narrowing a named enum) stays on the wrapper.
+		if out.Description == "" && out.Default == nil && out.Example == nil && out.Enum == nil && out.Values == nil && out.Format == "" && !hasBounds(out) {
 			return ref
 		}
-		out.AllOf, out.Format, out.Enum, out.EnumVarNames, out.Values = []*schema{ref}, "", nil, nil, nil
+		out.AllOf = []*schema{ref}
 		return out
 	}
 	var types []string
@@ -606,7 +642,7 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 // characters ("<" and ">") give constants of the same name, which do not
 // compile.
 func setEnum(s *oas.Schema) (enum []any, names []string, values []any) {
-	enum = dropNull(s.Enum)
+	enum, names = dropNull(s.Enum, s.EnumVarNames)
 	seen := map[string]bool{}
 	for _, v := range enum {
 		str, ok := v.(string)
@@ -619,12 +655,26 @@ func setEnum(s *oas.Schema) (enum []any, names []string, values []any) {
 			}
 			return -1
 		}, str))
-		if seen[key] {
+		// A value without letters or digits gives a constant named like
+		// the type itself, which collides with it even when alone.
+		if key == "" || seen[key] {
 			return nil, nil, enum
 		}
 		seen[key] = true
 	}
-	return enum, s.EnumVarNames, nil
+	return enum, names, nil
+}
+
+// withEnumNote is enumNote for a parameter or header whose enum (or whose
+// items' enum) is written as x-slopapi-enum.
+func withEnumNote(desc string, sm *simple) string {
+	switch {
+	case sm.Values != nil:
+		return enumNote(desc, sm.Values)
+	case sm.Items != nil && sm.Items.Values != nil:
+		return enumNote(desc, sm.Items.Values)
+	}
+	return desc
 }
 
 // enumNote adds the values of an enum written as x-slopapi-enum to a
@@ -641,11 +691,56 @@ func enumNote(desc string, values []any) string {
 	return desc + "\n\n" + note
 }
 
-func dropNull(enum []any) []any {
-	if !slices.Contains(enum, nil) {
-		return enum
+// dropNull removes null from an enum, and the variable name paired with
+// it.
+// siblings copies the keywords of s, the schema at a use site, onto out:
+// a description (unless out has one), default, example, enum, format and
+// bounds.
+func (c *converter) siblings(out *schema, s *oas.Schema) {
+	if out.Description == "" {
+		out.Description = s.Description
 	}
-	return slices.DeleteFunc(slices.Clone(enum), func(v any) bool { return v == nil })
+	if s.Default != nil {
+		out.Default = s.Default
+	}
+	if len(s.Examples) > 0 {
+		out.Example = s.Examples[0]
+	}
+	if len(s.Enum) > 0 {
+		out.Enum, out.EnumVarNames, out.Values = setEnum(s)
+		if out.Values != nil {
+			out.Description = enumNote(out.Description, out.Values)
+		}
+	}
+	if s.Format != "" {
+		out.Format = s.Format
+	}
+	for _, b := range []struct{ dst, src **float64 }{{&out.Minimum, &s.Minimum}, {&out.Maximum, &s.Maximum}} {
+		if *b.src != nil {
+			*b.dst = *b.src
+		}
+	}
+	for _, b := range []struct{ dst, src **int }{{&out.MinLength, &s.MinLength}, {&out.MaxLength, &s.MaxLength}, {&out.MinItems, &s.MinItems}, {&out.MaxItems, &s.MaxItems}} {
+		if *b.src != nil {
+			*b.dst = *b.src
+		}
+	}
+}
+
+func hasBounds(s *schema) bool {
+	return s.Minimum != nil || s.Maximum != nil || s.MinLength != nil || s.MaxLength != nil || s.MinItems != nil || s.MaxItems != nil
+}
+
+func dropNull(enum []any, names []string) ([]any, []string) {
+	i := slices.Index(enum, any(nil))
+	if i < 0 {
+		return enum, names
+	}
+	enum = slices.Delete(slices.Clone(enum), i, i+1)
+	if i < len(names) {
+		names = slices.Delete(slices.Clone(names), i, i+1)
+	}
+	return enum, names
 }
 
 // esc escapes a JSON pointer token.

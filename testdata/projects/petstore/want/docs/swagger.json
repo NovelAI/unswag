@@ -579,8 +579,13 @@
           "maxItems": 10
         },
         "owner": {
-          "$ref": "#/definitions/models.Owner",
-          "description": "Owner is null until the pet is adopted."
+          "allOf": [
+            {
+              "$ref": "#/definitions/models.Owner"
+            }
+          ],
+          "description": "Owner is null until the pet is adopted.",
+          "x-nullable": true
         },
         "nickname": {
           "type": "string",

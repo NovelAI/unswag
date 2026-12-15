@@ -651,6 +651,10 @@ func buildResponse(b *schema.Builder, f *resolve.File, code string, lines []anno
 	owner := map[string]token.Position{}
 	for _, r := range lines {
 		var s *oas.Schema
+		if r.Kind != "" && (code == "204" || code == "205" || code == "304") {
+			diags = append(diags, annot.Diag{Pos: r.Pos, Msg: fmt.Sprintf("response %s has no body; drop the {%s} type (slopapi migrate swag does)", code, r.Kind)})
+			continue
+		}
 		switch r.Kind {
 		case "":
 			if len(lines) > 1 {

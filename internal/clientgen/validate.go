@@ -1,34 +1,23 @@
 package clientgen
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/novelai/slopapi/internal/jsontree"
 	"github.com/novelai/slopapi/internal/oas"
 )
 
-// Validate checks that a document stays within the OpenAPI 3.1 subset the
-// generator supports, which is what `slopapi gen` writes. Anything else is
-// reported with its JSON pointer instead of being dropped or turned into
-// json.RawMessage.
-func Validate(spec []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(spec))
-	dec.UseNumber()
-	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil {
-		return err
-	}
-	// More misses a stray ] or }; a second Decode must reach EOF.
-	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
-		return fmt.Errorf("data after the JSON document at offset %d", dec.InputOffset())
-	}
-	v := &validator{doc: doc}
+// ValidateTree checks that a parsed document stays within the OpenAPI 3.1
+// subset the generator supports, which is what `slopapi gen` writes.
+// Anything else is reported with its JSON pointer instead of being dropped
+// or turned into json.RawMessage.
+func ValidateTree(t *jsontree.Tree) error {
+	v := &validator{doc: t.Root}
 	v.document()
 	if len(v.errs) > 0 {
 		return fmt.Errorf("unsupported OpenAPI constructs:\n  %s", strings.Join(v.errs, "\n  "))
@@ -54,6 +43,7 @@ var schemaKeys = []string{
 	"properties", "required", "items", "additionalProperties", "anyOf", "enum", "default",
 	"examples", "example", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems",
 	"deprecated", "readOnly", "writeOnly", "pattern", "x-enum-varnames",
+	"exclusiveMinimum", "exclusiveMaximum", "multipleOf", "uniqueItems",
 }
 
 func (v *validator) document() {
@@ -252,14 +242,14 @@ func (v *validator) content(ptr string, raw any, request bool) {
 	}
 	// The client sends JSON when the body offers it, so the other media
 	// types of such a body are not checked.
-	hasJSON := slices.ContainsFunc(oas.SortedKeys(c), func(m string) bool { return m == "application/json" || strings.HasSuffix(m, "+json") })
+	hasJSON := slices.ContainsFunc(oas.SortedKeys(c), isJSON)
 	for _, m := range oas.SortedKeys(c) {
 		mp := ptr + "/" + esc(m)
 		mt, ok := v.object(mp, c[m])
 		if !ok {
 			continue
 		}
-		form := m == "application/x-www-form-urlencoded" || m == "multipart/form-data"
+		form := isForm(m)
 		for _, k := range oas.SortedKeys(mt) {
 			if k != "schema" && !(k == "encoding" && request && form) {
 				v.bad(mp+"/"+esc(k), "%q is not supported", k)
@@ -285,12 +275,12 @@ func (v *validator) content(ptr string, raw any, request bool) {
 			continue
 		}
 		v.schema(mp+"/schema", s)
-		if !request || (hasJSON && !(m == "application/json" || strings.HasSuffix(m, "+json"))) {
+		if !request || (hasJSON && !isJSON(m)) {
 			continue
 		}
 		switch {
-		case m == "application/json" || strings.HasSuffix(m, "+json"):
-		case m == "application/x-www-form-urlencoded" || m == "multipart/form-data":
+		case isJSON(m):
+		case isForm(m):
 			t := v.deref(s)
 			props := obj(t["properties"])
 			if len(props) == 0 {
@@ -317,6 +307,7 @@ func (v *validator) deref(raw any) map[string]any {
 	for range 32 {
 		if ref, ok := s["$ref"].(string); ok {
 			name, _ := strings.CutPrefix(ref, "#/components/schemas/")
+			name, _ = refToken("#/components/schemas/"+name, "#/components/schemas/")
 			s = obj(obj(obj(v.doc["components"])["schemas"])[name])
 			continue
 		}
@@ -413,7 +404,7 @@ func (v *validator) schema(ptr string, raw any) {
 		}
 	}
 	if ref, ok := s["$ref"].(string); ok {
-		name, local := strings.CutPrefix(ref, "#/components/schemas/")
+		name, local := refToken(ref, "#/components/schemas/")
 		if !local {
 			v.bad(ptr+"/$ref", "only local #/components/schemas/ references are supported, got %q", ref)
 		} else if _, ok := obj(obj(v.doc["components"])["schemas"])[name]; !ok {

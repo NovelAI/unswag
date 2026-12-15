@@ -35,7 +35,7 @@ func (c *Client) GetAny(ctx context.Context, p GetAnyParams, editors ...RequestE
 		}
 		return out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "GetAny", nil)
 }
 
 // PostEitherParams holds the parameters of PostEither.
@@ -70,7 +70,7 @@ func (c *Client) PostEither(ctx context.Context, p PostEitherParams, editors ...
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "PostEither", nil)
 }
 
 // GetFileParams holds the parameters of GetFile.
@@ -88,10 +88,13 @@ func (c *Client) GetFile(ctx context.Context, p GetFileParams, editors ...Reques
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {
+		return nil, nil
+	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return io.ReadAll(resp.Body)
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "GetFile", nil)
 }
 
 // GetItemsParams holds the parameters of GetItems.
@@ -152,7 +155,7 @@ func (c *Client) GetItems(ctx context.Context, p GetItemsParams, editors ...Requ
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "GetItems", nil)
 }
 
 // GetLaterParams holds the parameters of GetLater.
@@ -181,7 +184,7 @@ func (c *Client) GetLater(ctx context.Context, p GetLaterParams, editors ...Requ
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "GetLater", nil)
 }
 
 // GetListParams holds the parameters of GetList.
@@ -199,6 +202,9 @@ func (c *Client) GetList(ctx context.Context, p GetListParams, editors ...Reques
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {
+		return nil, nil
+	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		var out Node
 		if err := decodeJSON(resp.Body, &out); err != nil {
@@ -206,7 +212,7 @@ func (c *Client) GetList(ctx context.Context, p GetListParams, editors ...Reques
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "GetList", func(code int, body []byte) any {
 		return decodeAs[Node](body)
 	})
 }
@@ -242,6 +248,9 @@ func (c *Client) GetMixed(ctx context.Context, p GetMixedParams, editors ...Requ
 	case 204:
 		return &GetMixedResult{StatusCode: resp.StatusCode}, nil
 	}
+	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent {
+		return &GetMixedResult{StatusCode: resp.StatusCode}, nil
+	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		var out Node
 		if err := decodeJSON(resp.Body, &out); err != nil {
@@ -249,7 +258,7 @@ func (c *Client) GetMixed(ctx context.Context, p GetMixedParams, editors ...Requ
 		}
 		return &GetMixedResult{StatusCode: resp.StatusCode, Default: &out}, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "GetMixed", func(code int, body []byte) any {
 		return decodeAs[Node](body)
 	})
 }
@@ -286,7 +295,7 @@ func (c *Client) PutSettings(ctx context.Context, p PutSettingsParams, editors .
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "PutSettings", nil)
 }
 
 // GetStatusParams holds the parameters of GetStatus.
@@ -309,7 +318,7 @@ func (c *Client) GetStatus(ctx context.Context, p GetStatusParams, editors ...Re
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
-	return newAPIError(resp, func(code int, body []byte) any {
+	return newAPIError(resp, "GetStatus", func(code int, body []byte) any {
 		return decodeAs[Echo](body)
 	})
 }
@@ -321,7 +330,7 @@ type GetTextParams struct {
 }
 
 // GetText calls GET /text.
-func (c *Client) GetText(ctx context.Context, p GetTextParams, editors ...RequestEditor) ([]byte, error) {
+func (c *Client) GetText(ctx context.Context, p GetTextParams, editors ...RequestEditor) (*string, error) {
 	path := "/text"
 	query := url.Values{}
 	header := http.Header{}
@@ -340,9 +349,10 @@ func (c *Client) GetText(ctx context.Context, p GetTextParams, editors ...Reques
 		if err != nil {
 			return nil, err
 		}
-		return b, nil
+		text := string(b)
+		return &text, nil
 	}
-	return nil, newAPIError(resp, func(code int, body []byte) any {
+	return nil, newAPIError(resp, "GetText", func(code int, body []byte) any {
 		switch code {
 		case 400:
 			return decodeAs[Echo](body)
@@ -393,5 +403,5 @@ func (c *Client) Upload(ctx context.Context, p UploadParams, editors ...RequestE
 		}
 		return &out, nil
 	}
-	return nil, newAPIError(resp, nil)
+	return nil, newAPIError(resp, "Upload", nil)
 }

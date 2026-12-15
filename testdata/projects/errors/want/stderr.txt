@@ -47,5 +47,6 @@ api/api.go:264:2: json:",embed" on a field that is not a struct is not supported
 api/api.go:278:4: @Param body: a form body must be a struct whose fields are scalars, files, or arrays of them
 api/api.go:286:4: @Param q: minlength: a length cannot be negative
 api/api.go:293:4: @Header: bad kind "{{string}}"
+api/api.go:300:4: response 204 has no body; drop the {string} type (slopapi migrate swag does)
 nomarker/nomarker.go:8:4: @Success without @Router: Lost is not documented
 shouting/shouting.go:9:4: unknown operation key @ROUTER; use @Router

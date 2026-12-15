@@ -2,7 +2,7 @@
 
 slopapi reads swag-style annotation comments in Go source and produces an OpenAPI 3.1 document, static HTML documentation, and a Go client. It replaces the combination of swaggo/swag (spec generation and `swag fmt`), http-swagger (documentation UI), and go-swagger (client generation).
 
-- `slopapi gen` writes `openapi.json`, a complete server-rendered `index.html`, and a `docs.go` file whose `Handler()` serves both.
+- `slopapi gen` writes `openapi.json` and a `docs.go` file whose `Handler()` serves it with a complete server-rendered HTML page.
 - `slopapi fmt` aligns annotation comments with the same layout as `swag fmt`, and changes nothing else in the file.
 - `slopapi client` generates a Go client that depends only on the standard library.
 - `slopapi migrate swag` rewrites spellings that swag accepts and slopapi rejects, then compares the new document with the old Swagger 2.0 one.
@@ -35,9 +35,9 @@ slopapi gen -d . -o docs
 | File | Content |
 |---|---|
 | `openapi.json` | The OpenAPI 3.1 document. Keys are in a fixed order, so two runs on the same input produce identical bytes. |
-| `index.html` | Every operation, parameter, request body, response, and schema, rendered as HTML at generation time. The page is complete without JavaScript, so `curl` or an agent that fetches the URL receives the full documentation. |
-| `style.css`, `app.js` | Styling, and an optional filter box. No file loads anything from another host. |
-| `docs.go` | Embeds the files above and defines `Handler()`. The package name is the base name of `-o` unless `-package` sets it. |
+| `docs.go` | Embeds `openapi.json` and defines `Handler()`, which serves it with the HTML page through package `github.com/novelai/slopapi/apidocs`. The package name is the base name of `-o` unless `-package` sets it. |
+
+These two files are the ones to commit. The page, `index.html`, is rendered from `openapi.json` when `Handler()` is called (about 2 ms for an API of 35 operations): every operation, parameter, request body, response, and schema, complete without JavaScript, so `curl` or an agent that fetches the URL receives the full documentation. Its stylesheet and script, `style.css` and `app.js`, are part of package `apidocs`, and no file loads anything from another host. The consuming module therefore depends on slopapi at run time, through `apidocs` only, which uses only the standard library. Earlier versions of `gen` wrote `index.html`, `app.js` and `style.css` to the output directory; `gen` names them when it finds them, and they can be deleted.
 
 Other flags:
 
@@ -63,7 +63,7 @@ mux.Handle("/docs/", http.StripPrefix("/docs", docs.Handler()))
 r.Mount("/docs", docs.Handler()) // chi
 ```
 
-When `StripPrefix` leaves an empty path (`/docs` with `StripPrefix("/docs", ...)` on an exact pattern), the handler redirects to the original request path plus `/`, so the relative links in `index.html` resolve. Links to the documentation end in `/` (`/docs/`). The generated handler uses only the standard library; the consuming module does not depend on slopapi.
+When `StripPrefix` leaves an empty path (`/docs` with `StripPrefix("/docs", ...)` on an exact pattern), the handler redirects to the original request path plus `/`, so the relative links in `index.html` resolve. Links to the documentation end in `/` (`/docs/`). `apidocs.New(spec)` builds the same handler from any OpenAPI 3.1 document slopapi wrote.
 
 The page works without JavaScript. With JavaScript, `app.js` collapses operations into rows, renders expandable schema trees with generated examples, and adds an Authorize dialog (credentials are kept in the tab's sessionStorage) and Try it out. Browsers do not let a page set the `Cookie` header, so Try it out does not send cookie parameters or cookie API keys; the curl command it shows includes them.
 

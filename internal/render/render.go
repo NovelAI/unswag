@@ -1,7 +1,7 @@
-// Package render produces static HTML documentation and the docs.go file
-// that embeds and serves it.
+// Package render produces the static HTML documentation of an OpenAPI
+// document and the docs.go file that serves it through package apidocs.
 //
-// index.html is complete without JavaScript: every operation, parameter,
+// The page is complete without JavaScript: every operation, parameter,
 // response and schema is in the markup, expanded. app.js adds the
 // interactive layer: collapsed operation rows, expandable schema trees,
 // generated examples, an Authorize dialog and Try it out. It reads
@@ -24,30 +24,20 @@ import (
 	"github.com/novelai/slopapi/internal/oas"
 )
 
-//go:embed assets/style.css
-var styleCSS []byte
+// StyleCSS and AppJS are the page's stylesheet and script, served next to
+// it as style.css and app.js.
+var (
+	//go:embed assets/style.css
+	StyleCSS []byte
+	//go:embed assets/app.js
+	AppJS []byte
+)
 
-//go:embed assets/app.js
-var appJS []byte
-
-// Files lists the docs files in the order docs.go embeds them.
-var Files = []string{"app.js", "index.html", "openapi.json", "style.css"}
-
-// Render returns the docs files keyed by name: index.html, style.css, app.js
-// and docs.go (package pkg). openapi.json is written by the caller.
-func Render(doc *oas.Document, pkg string) (map[string][]byte, error) {
+// Page returns the documentation page of doc, served as index.html.
+func Page(doc *oas.Document) []byte {
 	r := &renderer{doc: doc}
 	r.page()
-	src, err := docsGo(pkg)
-	if err != nil {
-		return nil, err
-	}
-	return map[string][]byte{
-		"index.html": r.b.Bytes(),
-		"style.css":  styleCSS,
-		"app.js":     appJS,
-		"docs.go":    src,
-	}, nil
+	return r.b.Bytes()
 }
 
 type renderer struct {

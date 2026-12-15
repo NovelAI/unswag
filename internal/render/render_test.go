@@ -41,11 +41,7 @@ func TestPage(t *testing.T) {
 			"Other": {Type: oas.Types{"string"}},
 		}},
 	}
-	files, err := Render(doc, "docs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := string(files["index.html"])
+	page := string(Page(doc))
 	ids := map[string]int{}
 	for _, m := range regexp.MustCompile(` id="([^"]+)"`).FindAllStringSubmatch(page, -1) {
 		ids[m[1]]++
@@ -85,11 +81,7 @@ func TestPageValues(t *testing.T) {
 		Paths:      oas.Paths{"/a": {Get: tagged}, "/b": {Get: plain}},
 		Components: &oas.Components{Schemas: map[string]*oas.Schema{"M": {Type: oas.Types{"object"}, Properties: props}}},
 	}
-	files, err := Render(doc, "docs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := string(files["index.html"])
+	page := string(Page(doc))
 	for _, want := range []string{"nestedField", "<code>null</code>", "<code>[1,2]</code>", ">Other</a>", ">Untagged</a>", "gamma"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)

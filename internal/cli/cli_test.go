@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
+	"github.com/novelai/slopapi/apidocs"
+	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/slopapi/internal/render"
 	"go/format"
 	"io/fs"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,9 +221,15 @@ func TestPetstore(t *testing.T) {
 
 	spec := read(t, filepath.Join(docs, "openapi.json"))
 	validateOAS(t, spec)
-	for _, f := range []string{"openapi.json", "index.html", "docs.go"} {
+	for _, f := range []string{"openapi.json", "docs.go"} {
 		golden(t, "petstore", "docs/"+f, read(t, filepath.Join(docs, f)))
 	}
+	// The page docs.go renders at run time.
+	doc, err := oas.Decode(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "petstore", "docs/index.html", render.Page(doc))
 	for _, f := range []string{"client.go", "models.go", "operations.go"} {
 		b := read(t, filepath.Join(client, f))
 		golden(t, "petstore", "client/"+f, b)
@@ -230,7 +241,7 @@ func TestPetstore(t *testing.T) {
 	again := filepath.Join(t.TempDir(), "docs")
 	mustRun(t, "gen", "-d", dir, "-o", again, "-package", "docs", "-exclude-tags", "internal")
 	runtime.GOMAXPROCS(prev)
-	for _, f := range []string{"openapi.json", "index.html", "docs.go"} {
+	for _, f := range []string{"openapi.json", "docs.go"} {
 		if !bytes.Equal(read(t, filepath.Join(docs, f)), read(t, filepath.Join(again, f))) {
 			t.Errorf("%s differs between GOMAXPROCS=%d and GOMAXPROCS=1", f, prev)
 		}
@@ -248,7 +259,26 @@ func TestPetstore(t *testing.T) {
 		t.Errorf("fmt -check on the fixture: exit %d\n%s", code, stdout)
 	}
 
+	useThisSlopapi(t, dir)
 	goTest(t, dir, "./...")
+}
+
+// useThisSlopapi makes the module in dir build the generated docs.go against
+// this checkout of slopapi, for its apidocs package.
+func useThisSlopapi(t *testing.T, dir string) {
+	t.Helper()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "go.mod"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := fmt.Fprintf(f, "\nrequire github.com/novelai/slopapi v0.0.0\n\nreplace github.com/novelai/slopapi => %s\n", root); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestDiagnostics checks that one run reports every kind of annotation
@@ -738,7 +768,14 @@ func TestGlobalSecurity(t *testing.T) {
 	if len(doc.Security) != 1 || doc.Security[0]["Key"] == nil || sec("/inherit") != "" || sec("/open") != "[]" || !strings.Contains(sec("/own"), "Basic") {
 		t.Errorf("global %v, inherit %q, open %q, own %q", doc.Security, sec("/inherit"), sec("/open"), sec("/own"))
 	}
-	page := string(read(t, filepath.Join(dir, "docs", "index.html")))
+	// The page as the generated docs.go serves it.
+	h, err := apidocs.New(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	page := rec.Body.String()
 	if n := strings.Count(page, `class="needs-auth"`); n != 2 {
 		t.Errorf("page marks %d operations as needing auth, want 2 (inherit, own)", n)
 	}

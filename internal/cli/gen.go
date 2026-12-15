@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -57,14 +58,19 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		docs, err := render.Render(res.Doc, name)
+		src, err := render.DocsGo(name)
 		if err != nil {
 			return err
 		}
-		for k, v := range docs {
-			files[k] = v
+		files["docs.go"] = src
+		t.phase("docs.go", time.Since(t0))
+		// Earlier versions wrote the page and its assets; docs.go now
+		// renders them at run time from openapi.json.
+		for _, old := range []string{"index.html", "app.js", "style.css"} {
+			if _, err := os.Stat(filepath.Join(*out, old)); err == nil {
+				fmt.Fprintf(stderr, "slopapi: note: %s is no longer generated (the page is rendered at run time); delete it\n", filepath.Join(*out, old))
+			}
 		}
-		t.phase("render", time.Since(t0))
 	}
 	t0 = time.Now()
 	for _, n := range oas.SortedKeys(files) {

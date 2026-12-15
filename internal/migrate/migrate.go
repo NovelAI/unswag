@@ -175,16 +175,34 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 			case "Success", "Failure", "Response":
 				// 204, 205 and 304 have no body; swag accepts a type there
 				// ({string} string), slopapi does not.
+				// A line that lists such a status beside others
+				// (200,204 {object} X) is split in two.
 				f := annot.Fields(body)
-				if len(f) >= 2 && strings.HasPrefix(f[1], "{") && !slices.ContainsFunc(strings.Split(f[0], ","), func(c string) bool { return c != "204" && c != "205" && c != "304" }) {
+				var bodiless, others []string
+				if len(f) >= 2 && strings.HasPrefix(f[1], "{") {
+					for _, code := range strings.Split(f[0], ",") {
+						if code == "204" || code == "205" || code == "304" {
+							bodiless = append(bodiless, code)
+						} else {
+							others = append(others, code)
+						}
+					}
+				}
+				if len(bodiless) > 0 {
 					drop := 2
 					if len(f) > 2 && !strings.HasPrefix(f[2], `"`) {
 						drop = 3 // the type after {object}, or swag's repeated primitive
 					}
-					kept := append([]string{f[0]}, f[drop:]...)
+					codes := strings.Join(bodiless, ",")
 					bodyAt := strings.Index(text, "@") + 1 + len(canon)
-					text = text[:bodyAt] + " " + strings.Join(kept, " ")
-					msgs = append(msgs, fmt.Sprintf("dropped the type of a %s response, which has no body", f[0]))
+					untyped := text[:bodyAt] + " " + strings.Join(append([]string{codes}, f[drop:]...), " ")
+					if len(others) > 0 {
+						typed := text[:bodyAt] + " " + strings.Join(append([]string{strings.Join(others, ",")}, f[1:]...), " ")
+						text = typed + "\n" + untyped
+					} else {
+						text = untyped
+					}
+					msgs = append(msgs, fmt.Sprintf("dropped the type of a %s response, which has no body", codes))
 				}
 			case "Param":
 				// swag matches attribute names in any case: Enums(a,b). Each

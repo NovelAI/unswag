@@ -3,9 +3,10 @@ package swagger2
 import (
 	"errors"
 	"fmt"
-	"github.com/novelai/slopapi/internal/jsontree"
 	"slices"
 	"strings"
+
+	"github.com/novelai/slopapi/internal/jsontree"
 )
 
 // IsSwagger2 reports whether t is a Swagger 2.0 document: its "swagger"
@@ -33,7 +34,8 @@ func IsSwagger2(t *jsontree.Tree) bool { return t.Root["swagger"] == "2.0" }
 //
 // What has no OpenAPI 3.1 equivalent the generator reads is an error naming
 // its JSON pointer in the Swagger 2.0 document: collection formats other
-// than csv and multi, discriminator, and references outside the document.
+// than csv and multi, and references outside the document. discriminator
+// is ignored.
 //
 // It replaces t's root with the OpenAPI 3.1 document, in place, keeping the
 // document order of properties.
@@ -83,6 +85,25 @@ func (u *upgrader) bad(ptr, format string, args ...any) {
 }
 
 func obj(x any) map[string]any { m, _ := x.(map[string]any); return m }
+
+// objAt returns x as an object, reporting another JSON type at ptr; an
+// absent value (nil) is not reported.
+func (u *upgrader) objAt(ptr string, x any) map[string]any {
+	m, ok := x.(map[string]any)
+	if !ok && x != nil {
+		u.bad(ptr, "must be an object")
+	}
+	return m
+}
+
+// arrAt is objAt for arrays.
+func (u *upgrader) arrAt(ptr string, x any) []any {
+	a, ok := x.([]any)
+	if !ok && x != nil {
+		u.bad(ptr, "must be an array")
+	}
+	return a
+}
 
 func strs(x any) []string {
 	var out []string
@@ -142,12 +163,16 @@ func (u *upgrader) document() map[string]any {
 		out["components"] = components
 	}
 	paths := map[string]any{}
-	for _, p := range sortedKeys(obj(u.doc["paths"])) {
+	docPaths := u.objAt("#/paths", u.doc["paths"])
+	for _, p := range sortedKeys(docPaths) {
 		if strings.HasPrefix(p, "x-") {
 			continue // a vendor extension, not a path
 		}
 		pp := "#/paths/" + esc(p)
-		item := obj(obj(u.doc["paths"])[p])
+		item := u.objAt(pp, docPaths[p])
+		if item == nil {
+			continue
+		}
 		if _, ok := item["trace"]; ok {
 			u.bad(pp+"/trace", "Swagger 2.0 has no trace operations")
 		}
@@ -155,10 +180,10 @@ func (u *upgrader) document() map[string]any {
 			u.bad(pp+"/$ref", "path item references are not supported, got %v", ref)
 			continue
 		}
-		shared := arr(item["parameters"])
+		shared := u.arrAt(pp+"/parameters", item["parameters"])
 		outItem := map[string]any{}
 		for _, m := range []string{"get", "put", "post", "delete", "options", "head", "patch"} {
-			if op := obj(item[m]); op != nil {
+			if op := u.objAt(pp+"/"+m, item[m]); op != nil {
 				o := u.operation(pp+"/"+m, op, shared)
 				if o["operationId"] == nil {
 					o["operationId"] = defaultID(m, p)
@@ -229,7 +254,13 @@ func (u *upgrader) securityScheme(ptr string, s map[string]any) map[string]any {
 
 // param resolves a #/parameters/ reference.
 func (u *upgrader) param(ptr string, raw any) (map[string]any, string) {
-	p := obj(raw)
+	p := u.objAt(ptr, raw)
+	if p == nil {
+		if raw == nil {
+			u.bad(ptr, "must be an object")
+		}
+		return nil, ptr
+	}
 	ref, ok := p["$ref"].(string)
 	if !ok {
 		return p, ptr
@@ -289,16 +320,20 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		}
 	}
 	add(strings.TrimSuffix(ptr, "/"+lastToken(ptr))+"/parameters", shared)
-	add(ptr+"/parameters", arr(op["parameters"]))
+	add(ptr+"/parameters", u.arrAt(ptr+"/parameters", op["parameters"]))
 
 	var outParams []any
 	var form []entry
 	for _, e := range params {
 		switch e.p["in"] {
 		case "body":
+			if out["requestBody"] != nil {
+				u.bad(e.ptr, "an operation can have only one body parameter")
+				continue
+			}
 			body := map[string]any{"content": map[string]any{}}
 			schema := u.schema(e.ptr+"/schema", e.p["schema"])
-			for _, m := range mediaFor(schema, consumes) {
+			for _, m := range u.mediaFor(schema, consumes, false) {
 				body["content"].(map[string]any)[m] = map[string]any{"schema": schema}
 			}
 			if v, ok := e.p["description"]; ok {
@@ -324,7 +359,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		var order []string
 		var required []any
 		encoding := map[string]any{}
-		multipart := slices.ContainsFunc(consumes, func(m string) bool { return strings.HasPrefix(m, "multipart/form-data") })
+		multipart := slices.ContainsFunc(consumes, func(m string) bool { return baseMime(m) == "multipart/form-data" })
 		for _, e := range form {
 			name, _ := e.p["name"].(string)
 			s := u.simpleSchema(e.ptr, e.p)
@@ -380,12 +415,19 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 	}
 
 	responses := map[string]any{}
-	for _, code := range sortedKeys(obj(op["responses"])) {
+	opResponses := u.objAt(ptr+"/responses", op["responses"])
+	if op["responses"] == nil {
+		u.bad(ptr, "an operation needs responses")
+	}
+	for _, code := range sortedKeys(opResponses) {
 		rp := ptr + "/responses/" + esc(code)
 		if strings.HasPrefix(code, "x-") {
 			continue
 		}
-		r := obj(obj(op["responses"])[code])
+		r := u.objAt(rp, opResponses[code])
+		if r == nil {
+			continue
+		}
 		if ref, ok := r["$ref"].(string); ok {
 			name, local := strings.CutPrefix(ref, "#/responses/")
 			name = unescapeRef(name)
@@ -413,12 +455,13 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 				schema = u.schema(rp+"/schema", raw)
 			}
 			content := map[string]any{}
-			for _, m := range mediaFor(schema, produces) {
+			failure := code[0] == '4' || code[0] == '5' || resp["x-slopapi-failure"] == true
+			for _, m := range u.mediaFor(schema, produces, failure) {
 				content[m] = map[string]any{"schema": schema}
 			}
 			resp["content"] = content
 		}
-		if hs := obj(r["headers"]); len(hs) > 0 {
+		if hs := u.objAt(rp+"/headers", r["headers"]); len(hs) > 0 {
 			headers := map[string]any{}
 			for _, name := range sortedKeys(hs) {
 				h := obj(hs[name])
@@ -454,9 +497,12 @@ func hasSuccess(responses map[string]any) bool {
 // produces) that fit a schema, since Swagger 2.0 lists them per operation,
 // not per body: bytes take the non-JSON types (application/octet-stream if
 // none), an object or array the JSON ones, with */* read as JSON, and a
-// string any type.
-func mediaFor(schema map[string]any, declared []string) []string {
-	binary := schema["contentMediaType"] != nil && schema["type"] == "string"
+// string any type. An error object under no JSON type (a PDF or JWT
+// endpoint's JSON error) is filed under application/json, which is what
+// servers send for errors. References are followed to decide.
+func (u *upgrader) mediaFor(schema map[string]any, declared []string, failure bool) []string {
+	target := u.resolve(schema)
+	binary := target["contentMediaType"] != nil && target["type"] == "string"
 	var out []string
 	switch {
 	case binary:
@@ -468,7 +514,7 @@ func mediaFor(schema map[string]any, declared []string) []string {
 		if len(out) == 0 {
 			out = []string{"application/octet-stream"}
 		}
-	case schema["type"] == "string":
+	case target["type"] == "string":
 		out = declared
 	default:
 		for _, m := range declared {
@@ -476,7 +522,7 @@ func mediaFor(schema map[string]any, declared []string) []string {
 				out = append(out, m)
 			}
 		}
-		if len(out) == 0 && slices.ContainsFunc(declared, func(m string) bool { return baseMime(m) == "*/*" }) {
+		if len(out) == 0 && (failure || slices.ContainsFunc(declared, func(m string) bool { return baseMime(m) == "*/*" })) {
 			out = []string{"application/json"}
 		}
 		if len(out) == 0 {
@@ -484,6 +530,23 @@ func mediaFor(schema map[string]any, declared []string) []string {
 		}
 	}
 	return out
+}
+
+// resolve follows converted references and nullable wrappers to the
+// schema they name.
+func (u *upgrader) resolve(s map[string]any) map[string]any {
+	for range 16 {
+		if x, ok := nullableMember(s); ok {
+			s = x
+			continue
+		}
+		ref, ok := s["$ref"].(string)
+		if !ok {
+			return s
+		}
+		s = u.definition(unescapeRef(strings.TrimPrefix(ref, "#/components/schemas/")))
+	}
+	return s
 }
 
 // defaultID names an operation without operationId after its method and
@@ -539,7 +602,7 @@ func (u *upgrader) parameter(ptr string, p map[string]any) map[string]any {
 // non-body parameter, a header or an items object into a schema.
 func (u *upgrader) simpleSchema(ptr string, p map[string]any) map[string]any {
 	s := map[string]any{}
-	for _, k := range []string{"type", "format", "default", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "x-enum-varnames"} {
+	for _, k := range []string{"type", "format", "default", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "x-enum-varnames", "multipleOf", "uniqueItems"} {
 		if v, ok := p[k]; ok {
 			s[k] = v
 		}
@@ -557,8 +620,12 @@ func (u *upgrader) simpleSchema(ptr string, p map[string]any) map[string]any {
 	return s
 }
 
-// fixFormat turns Swagger 2.0 string formats into their OpenAPI 3.1 form.
+// fixFormat turns Swagger 2.0 string formats into their OpenAPI 3.1 form,
+// and gives an integer without a format the int64 width go-swagger uses.
 func fixFormat(s map[string]any) {
+	if s["type"] == "integer" && s["format"] == nil {
+		s["format"] = "int64"
+	}
 	if s["type"] != "string" {
 		return
 	}
@@ -584,7 +651,7 @@ func nullType(s map[string]any) {
 var schemaCopy = []string{
 	"title", "description", "format", "default", "enum", "minimum", "maximum", "exclusiveMinimum",
 	"exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "readOnly",
-	"required", "x-enum-varnames",
+	"required", "x-enum-varnames", "multipleOf", "uniqueItems",
 }
 
 // schema converts a Swagger 2.0 schema object.
@@ -594,9 +661,8 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 		u.bad(ptr, "a schema must be an object")
 		return map[string]any{}
 	}
-	if _, ok := s["discriminator"]; ok {
-		u.bad(ptr+"/discriminator", "discriminator is not supported")
-	}
+	// discriminator is ignored: the schema is generated as the object it
+	// describes, without the polymorphic dispatch.
 	if ref, ok := s["$ref"].(string); ok {
 		name, local := strings.CutPrefix(ref, "#/definitions/")
 		name = unescapeRef(name)
@@ -619,11 +685,11 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 	// minimum/maximum; OpenAPI 3.1 writes the bound itself.
 	for _, pair := range [][2]string{{"exclusiveMinimum", "minimum"}, {"exclusiveMaximum", "maximum"}} {
 		if v, ok := out[pair[0]].(bool); ok {
-			if v {
-				out[pair[0]] = out[pair[1]]
+			bound, has := out[pair[1]]
+			delete(out, pair[0])
+			if v && has {
+				out[pair[0]] = bound
 				delete(out, pair[1])
-			} else {
-				delete(out, pair[0])
 			}
 		}
 	}
@@ -636,7 +702,7 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 	if v, ok := s["example"]; ok {
 		out["examples"] = []any{v}
 	}
-	if props := obj(s["properties"]); props != nil {
+	if props := u.objAt(ptr+"/properties", s["properties"]); props != nil {
 		conv := map[string]any{}
 		keys := u.t.Keys(props)
 		for _, k := range keys {
@@ -687,7 +753,18 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 				u.bad(ptr+"/allOf/0/$ref", "no definition %q", ref)
 				return map[string]any{}
 			}
-			return refTo(name, s["x-nullable"] == true || m["x-nullable"] == true, s["description"])
+			out := refTo(name, s["x-nullable"] == true || m["x-nullable"] == true, s["description"])
+			// Value keywords beside the reference (a narrowed enum, a
+			// default) stay beside it; OpenAPI 3.1 allows them there.
+			for _, k := range []string{"default", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "x-enum-varnames"} {
+				if v, ok := s[k]; ok {
+					out[k] = v
+				}
+			}
+			if v, ok := s["example"]; ok {
+				out["examples"] = []any{v}
+			}
+			return out
 		}
 	}
 	merged := map[string]any{"type": "object"}
@@ -704,8 +781,13 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 			props[k] = obj(m["properties"])[k]
 		}
 		for _, r := range arr(m["required"]) {
-			if !slices.Contains(required, r) {
-				required = append(required, r)
+			name, ok := r.(string)
+			if !ok {
+				u.bad(ptr+"/allOf", "a required entry must be a string, got %v", r)
+				continue
+			}
+			if !slices.Contains(required, any(name)) {
+				required = append(required, name)
 			}
 		}
 	}
@@ -721,7 +803,7 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 			if !ok {
 				break
 			}
-			m = u.definition(strings.TrimPrefix(ref, "#/components/schemas/"))
+			m = u.definition(unescapeRef(strings.TrimPrefix(ref, "#/components/schemas/")))
 		}
 		if t, ok := m["type"]; ok && t != "object" && !slices.Equal(arr(t), []any{"object", "null"}) {
 			u.bad(mptr, "an allOf member must be an object, got type %v", t)
@@ -730,6 +812,9 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 			u.bad(mptr, "an allOf member that is a map cannot be merged into an object")
 		}
 		addFrom(m)
+	}
+	if s["additionalProperties"] != nil {
+		u.bad(ptr+"/additionalProperties", "additionalProperties beside allOf is not supported")
 	}
 	addFrom(u.schema(ptr, withoutAllOf(s)))
 	u.t.SetOrder(props, order)
@@ -751,7 +836,7 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 // refTo is a reference to definition name, nullable or with a description.
 // OpenAPI 3.1 keeps a description beside $ref.
 func refTo(name string, nullable bool, description any) map[string]any {
-	out := map[string]any{"$ref": "#/components/schemas/" + name}
+	out := map[string]any{"$ref": "#/components/schemas/" + esc(name)}
 	if nullable {
 		out = map[string]any{"anyOf": []any{out, map[string]any{"type": "null"}}}
 	}
@@ -761,12 +846,13 @@ func refTo(name string, nullable bool, description any) map[string]any {
 	return out
 }
 
-// onlyDocs reports whether s has nothing beside allOf but documentation and
-// nullability.
+// onlyDocs reports whether s has nothing beside allOf but documentation,
+// nullability and value keywords that apply to the single member.
 func onlyDocs(s map[string]any) bool {
 	for k := range s {
 		switch k {
-		case "allOf", "description", "title", "x-nullable", "readOnly", "example":
+		case "allOf", "description", "title", "x-nullable", "readOnly", "example",
+			"default", "enum", "format", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern":
 		default:
 			if !strings.HasPrefix(k, "x-") {
 				return false

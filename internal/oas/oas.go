@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 )
 
 // Version is the OpenAPI version slopapi emits.
@@ -205,10 +206,12 @@ type Schema struct {
 }
 
 // RefName returns the component name of a local $ref, or "".
+// RefName returns the component name a local reference names, with JSON
+// pointer escapes decoded (~1 is "/", ~0 is "~").
 func (s *Schema) RefName() string {
 	const p = "#/components/schemas/"
 	if len(s.Ref) > len(p) && s.Ref[:len(p)] == p {
-		return s.Ref[len(p):]
+		return strings.ReplaceAll(strings.ReplaceAll(s.Ref[len(p):], "~1", "/"), "~0", "~")
 	}
 	return ""
 }

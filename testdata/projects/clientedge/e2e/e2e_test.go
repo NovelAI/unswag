@@ -123,11 +123,11 @@ func TestClientEdges(t *testing.T) {
 	}
 
 	// A text endpoint's JSON error decodes.
-	if s, err := c.GetText(ctx, edgeclient.GetTextParams{}); err != nil || string(s) != "text" {
-		t.Errorf("text: %q, %v", s, err)
+	if s, err := c.GetText(ctx, edgeclient.GetTextParams{}); err != nil || s == nil || *s != "text" {
+		t.Errorf("text: %v, %v", s, err)
 	}
 	_, err = c.GetText(ctx, edgeclient.GetTextParams{Fail: edgeclient.Ptr(true)})
-	if !errors.As(err, &apiErr) {
+	if !errors.As(err, &apiErr) || apiErr.Operation != "GetText" || !strings.HasPrefix(err.Error(), "GetText: 400 ") {
 		t.Fatalf("text failure: %v", err)
 	}
 	if e, ok := apiErr.Decoded.(*edgeclient.Echo); !ok || e.Values["error"] != "bad" {

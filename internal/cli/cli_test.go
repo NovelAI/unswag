@@ -733,8 +733,12 @@ func TestRun(t *testing.T) {
 		"collection format": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"parameters": [
 		    {"name": "q", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "ssv"}], "responses": {"200": {"description": "ok"}}}}}}`,
 			`#/paths/~1x/get/parameters/0/collectionFormat: collectionFormat ssv is not supported`},
-		"discriminator": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {"Pet": {"type": "object", "discriminator": "kind", "properties": {"kind": {"type": "string"}}}}}`,
-			`#/definitions/Pet/discriminator: discriminator is not supported`},
+		"paths of the wrong type": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": []}`,
+			`#/paths: must be an object`},
+		"two body parameters": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"post": {"parameters": [
+		    {"name": "a", "in": "body", "schema": {"type": "string"}}, {"name": "b", "in": "body", "schema": {"type": "string"}}],
+		    "responses": {"204": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/post/parameters/1: an operation can have only one body parameter`},
 		"missing definition": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Nope"}}}}}}}`,
 			`#/paths/~1x/get/responses/200/schema/$ref: no definition "#/definitions/Nope"`},
 		"allOf cycle": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {
@@ -768,6 +772,154 @@ func TestRun(t *testing.T) {
 	}
 	if _, err := os.Stat(conv); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestClientFromSwagger2Edges runs a client generated with -tags from a
+// Swagger 2.0 document whose names, media types and statuses need care:
+// escaped definition names, a binary definition by reference, a JSON
+// error from a PDF endpoint, a declared Accept header, text, a default
+// success answered with 204, and reference cycles. Constraints survive
+// in the -openapi-out document.
+func TestClientFromSwagger2Edges(t *testing.T) {
+	spec := `{"swagger": "2.0", "info": {"title": "T & <b>", "version": "1"}, "host": "api.example.com", "basePath": "/v1",
+	  "parameters": {"Unused": {"name": "u", "in": "query", "type": "string"}},
+	  "definitions": {
+	    "A/B": {"type": "object", "properties": {"x": {"type": "integer"}, "kind": {"$ref": "#/definitions/Kind"}}},
+	    "Kind": {"type": "string", "enum": ["a", "b"], "x-enum-varnames": ["Alpha", "Beta"]},
+	    "File": {"type": "string", "format": "binary"},
+	    "Problem": {"type": "object", "properties": {"msg": {"type": "string"}}},
+	    "Loop1": {"$ref": "#/definitions/Loop2"}, "Loop2": {"$ref": "#/definitions/Loop1"},
+	    "Num": {"type": "number", "exclusiveMinimum": true, "multipleOf": 2, "discriminator": "ignored"}
+	  },
+	  "paths": {
+	    "/ab": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/A~1B"}},
+	      "304": {"description": "not modified", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/file": {"get": {"tags": ["e"], "produces": ["application/json", "application/octet-stream"],
+	      "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/File"}}}}},
+	    "/pdf": {"get": {"tags": ["e"], "produces": ["application/pdf"], "responses": {"200": {"description": "ok", "schema": {"type": "file"}},
+	      "400": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}}}}},
+	    "/multi": {"post": {"tags": ["e"], "consumes": ["Multipart/Form-Data"], "parameters": [{"name": "a", "in": "formData", "type": "string"}],
+	      "responses": {"204": {"description": "ok"}}}},
+	    "/def": {"get": {"tags": ["e"], "responses": {"default": {"description": "any", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/accept": {"get": {"tags": ["e"], "produces": ["application/vnd.v2+json"], "parameters": [{"name": "Accept", "in": "header", "type": "string"}],
+	      "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/A~1B"}}}}},
+	    "/text": {"get": {"tags": ["e"], "produces": ["text/plain"], "responses": {"200": {"description": "ok", "schema": {"type": "string"}}}}},
+	    "/loop": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Loop1"}}}}},
+	    "/num": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Num"}}}}},
+	    "/other": {"get": {"tags": ["other"], "parameters": [{"$ref": "#/parameters/Unused"}], "responses": {"204": {"description": "ok"}}}}
+	  }}`
+	dir := t.TempDir()
+	files := map[string]string{
+		"swagger.json": spec,
+		"go.mod":       "module example.com/sw2e\n\ngo 1.27\n",
+		"run_test.go": `package sw2e
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"example.com/sw2e/c"
+)
+
+func TestRun(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/ab", "/v1/accept":
+			if want := map[string]string{"/v1/ab": "application/json", "/v1/accept": "application/vnd.v3+json"}[r.URL.Path]; r.Header.Get("Accept") != want {
+				t.Errorf("%s Accept: %q", r.URL.Path, r.Header.Get("Accept"))
+			}
+			w.Write([]byte(` + "`" + `{"x": 9007199254740993, "kind": "b"}` + "`" + `))
+		case "/v1/file":
+			if r.Header.Get("Accept") != "application/octet-stream" {
+				t.Errorf("file Accept: %q", r.Header.Get("Accept"))
+			}
+			w.Write([]byte("raw"))
+		case "/v1/pdf":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(400)
+			w.Write([]byte(` + "`" + `{"msg": "no pdf"}` + "`" + `))
+		case "/v1/multi":
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data; boundary=") || r.FormValue("a") != "v" {
+				t.Errorf("multi: %q %q", r.Header.Get("Content-Type"), r.FormValue("a"))
+			}
+			w.WriteHeader(204)
+		case "/v1/def":
+			w.WriteHeader(204)
+		case "/v1/text":
+			w.Write([]byte("hello"))
+		}
+	}))
+	defer srv.Close()
+	cl := c.New(srv.URL + "/v1")
+	if c.DefaultBaseURL != "https://api.example.com/v1" {
+		t.Errorf("DefaultBaseURL %q", c.DefaultBaseURL)
+	}
+	// An integer without a format is int64; x-enum-varnames are the constants.
+	ab, err := cl.GetAb(t.Context(), c.GetAbParams{})
+	if err != nil || *ab.X != 9007199254740993 || *ab.Kind != c.Beta {
+		t.Errorf("ab: %+v, %v", ab, err)
+	}
+	if ab, err := cl.GetAccept(t.Context(), c.GetAcceptParams{Accept: c.Ptr("application/vnd.v3+json")}); err != nil || *ab.X != 9007199254740993 {
+		t.Errorf("accept: %+v, %v", ab, err)
+	}
+	if b, err := cl.GetFile(t.Context(), c.GetFileParams{}); err != nil || string(b) != "raw" {
+		t.Errorf("file: %q, %v", b, err)
+	}
+	_, err = cl.GetPdf(t.Context(), c.GetPdfParams{})
+	var apiErr *c.APIError
+	if !errors.As(err, &apiErr) || apiErr.Operation != "GetPdf" || *apiErr.Decoded.(*c.Problem).Msg != "no pdf" {
+		t.Errorf("pdf: %v", err)
+	}
+	if err := cl.PostMulti(t.Context(), c.PostMultiParams{Body: &c.PostMultiBody{A: c.Ptr("v")}}); err != nil {
+		t.Errorf("multi: %v", err)
+	}
+	if d, err := cl.GetDef(t.Context(), c.GetDefParams{}); err != nil || d != nil {
+		t.Errorf("default answered with 204: %v, %v", d, err)
+	}
+	if s, err := cl.GetText(t.Context(), c.GetTextParams{}); err != nil || *s != "hello" {
+		t.Errorf("text: %v, %v", s, err)
+	}
+	var _ c.Loop1 // a reference cycle compiles
+}
+`,
+	}
+	for n, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conv := filepath.Join(dir, "openapi.json")
+	mustRun(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(dir, "c"), "-tags", "e", "-openapi-out", conv)
+	if ops := string(read(t, filepath.Join(dir, "c", "operations.go"))); strings.Contains(ops, "case 304") || strings.Contains(ops, "GetOther") {
+		t.Error("a 304 decodes a body, or -tags kept an untagged operation")
+	}
+	out := string(read(t, conv))
+	for _, want := range []string{`"$ref": "#/components/schemas/A~1B"`, `"title": "T & <b>"`, `"multipleOf": 2`, `"format": "int64"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("-openapi-out lacks %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "exclusiveMinimum") || strings.Contains(out, `"parameters": {`) {
+		t.Errorf("-openapi-out keeps exclusiveMinimum without a minimum, or the unused global parameter:\n%s", out)
+	}
+	goTest(t, dir, "./...")
+
+	// A misspelt tag and a malformed required list are errors, not an
+	// empty client and a panic.
+	if _, stderr, code := slopapi(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(t.TempDir(), "c"), "-tags", "E"); code != 1 || !strings.Contains(stderr, "no operation has any of the tags E") {
+		t.Errorf("misspelt tag: exit %d, stderr %q", code, stderr)
+	}
+	bad := filepath.Join(t.TempDir(), "swagger.json")
+	if err := os.WriteFile(bad, []byte(`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {
+	    "A": {"allOf": [{"type": "object", "required": [{}], "properties": {"a": {"type": "string"}}}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := slopapi(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "#/definitions/A/allOf: a required entry must be a string") {
+		t.Errorf("required entry: exit %d, stderr %q", code, stderr)
 	}
 }
 
@@ -1041,7 +1193,8 @@ func TestMigrateSwagRewrites(t *testing.T) {
 			"//\t@Param\tids\tquery\t[]string\tfalse\t\"IDs\"\n" +
 			"//\t@Param\tmany\tquery\t[]string\tfalse\t\"Many\"\tcollectionFormat(multi)\n" +
 			"//\t@Param\ttags\tformData\t[]string\tfalse\t\"Tags\"\n" +
-			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\t{string}\tstring\t\"done\"\n//@Router\t/list [post]\nfunc List() {}\n",
+			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\t{string}\tstring\t\"done\"\n//@Router\t/list [post]\nfunc List() {}\n" +
+			"\n// Get godoc\n//\n// @Summary Get\n// @Success 200,204 {object} Item \"item\"\n// @Router /get [get]\nfunc Get() {}\n\ntype Item struct{ A int }\n",
 		"crlf.go": "package main\r\n\r\nfunc setup() {}\r\n\r\n//\t@Body\tjson\r\n//\t@Accept\tjson\r\n//\t@Success\t204\r\n//\t@Router\t/crlf [post]\r\nfunc C() {}\r\n",
 	}
 	for n, c := range files {
@@ -1058,7 +1211,8 @@ func TestMigrateSwagRewrites(t *testing.T) {
 	// Tab runs vary with alignment; compare with each run as one space.
 	flat := regexp.MustCompile(`\t+`).ReplaceAllString(op, " ")
 	for _, want := range []string{"// @Summary List", `"one of Enums(a) maybe" enums(A,B)`, `example(Enums(a)) enums(a,b)`,
-		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, `// @Success 204 "done"`, "// @Router /list [post]"} {
+		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, `// @Success 204 "done"`, "// @Router /list [post]",
+		"// @Success 200 {object} Item \"item\"\n// @Success 204 \"item\"\n"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("op.go lacks %q:\n%s", want, op)
 		}

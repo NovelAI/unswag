@@ -11,8 +11,8 @@ import (
 
 // FromTree builds a Document from a parsed tree, without parsing the JSON
 // again. A field of the wrong JSON type is an error naming its JSON
-// pointer, as decoding the document would report it. Property order is the
-// document's.
+// pointer; a field set to null is absent, as encoding/json decodes it.
+// Property order is the document's.
 func FromTree(t *jsontree.Tree) (*Document, error) {
 	b := &treeBuilder{t: t}
 	r := t.Root
@@ -107,7 +107,7 @@ func (b *treeBuilder) objAt(ptr string, x any) map[string]any {
 
 func (b *treeBuilder) obj(ptr string, m map[string]any, k string) map[string]any {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return nil
 	}
 	o, ok := v.(map[string]any)
@@ -119,7 +119,7 @@ func (b *treeBuilder) obj(ptr string, m map[string]any, k string) map[string]any
 
 func (b *treeBuilder) arr(ptr string, m map[string]any, k string) []any {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return nil
 	}
 	a, ok := v.([]any)
@@ -131,7 +131,7 @@ func (b *treeBuilder) arr(ptr string, m map[string]any, k string) []any {
 
 func (b *treeBuilder) str(ptr string, m map[string]any, k string) string {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return ""
 	}
 	s, ok := v.(string)
@@ -143,7 +143,7 @@ func (b *treeBuilder) str(ptr string, m map[string]any, k string) string {
 
 func (b *treeBuilder) boolean(ptr string, m map[string]any, k string) bool {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return false
 	}
 	x, ok := v.(bool)
@@ -154,7 +154,7 @@ func (b *treeBuilder) boolean(ptr string, m map[string]any, k string) bool {
 }
 
 func (b *treeBuilder) optBool(ptr string, m map[string]any, k string) *bool {
-	if _, ok := m[k]; !ok {
+	if v, ok := m[k]; !ok || v == nil {
 		return nil
 	}
 	x := b.boolean(ptr, m, k)
@@ -176,7 +176,7 @@ func (b *treeBuilder) strs(ptr string, m map[string]any, k string) []string {
 
 func (b *treeBuilder) float(ptr string, m map[string]any, k string) *float64 {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return nil
 	}
 	n, ok := v.(json.Number)
@@ -194,7 +194,7 @@ func (b *treeBuilder) float(ptr string, m map[string]any, k string) *float64 {
 
 func (b *treeBuilder) integer(ptr string, m map[string]any, k string) *int {
 	v, ok := m[k]
-	if !ok {
+	if !ok || v == nil {
 		return nil
 	}
 	n, ok := v.(json.Number)

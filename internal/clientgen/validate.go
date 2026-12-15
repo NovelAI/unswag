@@ -3,28 +3,19 @@ package clientgen
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/novelai/slopapi/internal/jsontree"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/novelai/slopapi/internal/jsontree"
 	"github.com/novelai/slopapi/internal/oas"
 )
 
-// Validate checks that a document stays within the OpenAPI 3.1 subset the
-// generator supports, which is what `slopapi gen` writes. Anything else is
-// reported with its JSON pointer instead of being dropped or turned into
-// json.RawMessage.
-func Validate(spec []byte) error {
-	t, err := jsontree.Parse(spec)
-	if err != nil {
-		return err
-	}
-	return ValidateTree(t)
-}
-
-// ValidateTree is Validate for a parsed document.
+// ValidateTree checks that a parsed document stays within the OpenAPI 3.1
+// subset the generator supports, which is what `slopapi gen` writes.
+// Anything else is reported with its JSON pointer instead of being dropped
+// or turned into json.RawMessage.
 func ValidateTree(t *jsontree.Tree) error {
 	v := &validator{doc: t.Root}
 	v.document()
@@ -316,6 +307,7 @@ func (v *validator) deref(raw any) map[string]any {
 	for range 32 {
 		if ref, ok := s["$ref"].(string); ok {
 			name, _ := strings.CutPrefix(ref, "#/components/schemas/")
+			name, _ = refToken("#/components/schemas/"+name, "#/components/schemas/")
 			s = obj(obj(obj(v.doc["components"])["schemas"])[name])
 			continue
 		}
@@ -412,7 +404,7 @@ func (v *validator) schema(ptr string, raw any) {
 		}
 	}
 	if ref, ok := s["$ref"].(string); ok {
-		name, local := strings.CutPrefix(ref, "#/components/schemas/")
+		name, local := refToken(ref, "#/components/schemas/")
 		if !local {
 			v.bad(ptr+"/$ref", "only local #/components/schemas/ references are supported, got %q", ref)
 		} else if _, ok := obj(obj(v.doc["components"])["schemas"])[name]; !ok {

@@ -422,6 +422,7 @@ func (c *converter) formParams(ptr string, mt *oas.MediaType) []*parameter {
 // header: a scalar or an array of scalars, with components inlined. form
 // allows a file (type: file).
 func (c *converter) simple(ptr string, s *oas.Schema, form bool) *simple {
+	use := s // the schema at the use site, which may add keywords to a reference
 	s = c.deref(s)
 	if s == nil {
 		c.bad(ptr, "missing schema")
@@ -435,6 +436,30 @@ func (c *converter) simple(ptr string, s *oas.Schema, form bool) *simple {
 		out.Example = s.Examples[0]
 	}
 	out.Enum, out.EnumVarNames, out.Values = setEnum(s)
+	// A default, narrowed enum, example or bound written beside a
+	// reference (@Param mode query Mode false "" default(a)) belongs to
+	// this parameter and replaces the component's.
+	if use != s && use != nil {
+		if use.Default != nil {
+			out.Default = use.Default
+		}
+		if len(use.Examples) > 0 {
+			out.Example = use.Examples[0]
+		}
+		if len(use.Enum) > 0 {
+			out.Enum, out.EnumVarNames, out.Values = setEnum(use)
+		}
+		for _, b := range []struct{ dst, src **float64 }{{&out.Minimum, &use.Minimum}, {&out.Maximum, &use.Maximum}} {
+			if *b.src != nil {
+				*b.dst = *b.src
+			}
+		}
+		for _, b := range []struct{ dst, src **int }{{&out.MinLength, &use.MinLength}, {&out.MaxLength, &use.MaxLength}, {&out.MinItems, &use.MinItems}, {&out.MaxItems, &use.MaxItems}} {
+			if *b.src != nil {
+				*b.dst = *b.src
+			}
+		}
+	}
 	switch t := s.Type.NonNull(); t {
 	case "string":
 		out.Type, out.Format = "string", s.Format
@@ -526,23 +551,29 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 			c.bad(ptr+"/anyOf", "only anyOf [X, {type: null}] can be written in Swagger 2.0")
 			return nil
 		}
-		out := c.schema(ptr+"/anyOf", x)
-		if out == nil {
+		inner := c.schema(ptr+"/anyOf", x)
+		if inner == nil {
 			return nil
 		}
-		// A nullable reference stays a reference, as swag writes a pointer
-		// to a struct; a description beside it needs the allOf wrapper,
+		if inner.Ref == "" && inner.AllOf == nil {
+			inner.Nullable = true
+			c.siblings(inner, s)
+			return inner
+		}
+		// A nullable reference: x-nullable beside the $ref, which go-swagger
+		// and the client reader honour, or, with other keywords to keep
+		// (a description, default, narrowed enum), on an allOf wrapper,
 		// since Swagger 2.0 ignores keywords beside $ref.
-		if out.Ref == "" {
-			out.Nullable = true
+		wrapper := inner
+		if inner.Ref != "" {
+			wrapper = &schema{AllOf: []*schema{inner}}
 		}
-		if out.Description == "" && s.Description != "" {
-			if out.Ref != "" {
-				return &schema{AllOf: []*schema{out}, Description: s.Description}
-			}
-			out.Description = s.Description
+		c.siblings(wrapper, s)
+		wrapper.Nullable = true
+		if inner.Ref != "" && wrapper.Description == "" && wrapper.Default == nil && wrapper.Example == nil && wrapper.Enum == nil && wrapper.Values == nil && wrapper.Format == "" && !hasBounds(wrapper) {
+			return &schema{Ref: inner.Ref, Nullable: true}
 		}
-		return out
+		return wrapper
 	}
 	out := &schema{
 		Format: s.Format, Description: s.Description, Required: s.Required,
@@ -561,10 +592,10 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 		// Keywords beside a $ref are ignored in Swagger 2.0; swag wraps the
 		// reference in allOf to keep a description. An enum beside it (a
 		// validate:"oneof" narrowing a named enum) stays on the wrapper.
-		if out.Description == "" && out.Default == nil && out.Example == nil && out.Enum == nil && out.Values == nil {
+		if out.Description == "" && out.Default == nil && out.Example == nil && out.Enum == nil && out.Values == nil && out.Format == "" && !hasBounds(out) {
 			return ref
 		}
-		out.AllOf, out.Format = []*schema{ref}, ""
+		out.AllOf = []*schema{ref}
 		return out
 	}
 	var types []string
@@ -662,6 +693,44 @@ func enumNote(desc string, values []any) string {
 
 // dropNull removes null from an enum, and the variable name paired with
 // it.
+// siblings copies the keywords of s, the schema at a use site, onto out:
+// a description (unless out has one), default, example, enum, format and
+// bounds.
+func (c *converter) siblings(out *schema, s *oas.Schema) {
+	if out.Description == "" {
+		out.Description = s.Description
+	}
+	if s.Default != nil {
+		out.Default = s.Default
+	}
+	if len(s.Examples) > 0 {
+		out.Example = s.Examples[0]
+	}
+	if len(s.Enum) > 0 {
+		out.Enum, out.EnumVarNames, out.Values = setEnum(s)
+		if out.Values != nil {
+			out.Description = enumNote(out.Description, out.Values)
+		}
+	}
+	if s.Format != "" {
+		out.Format = s.Format
+	}
+	for _, b := range []struct{ dst, src **float64 }{{&out.Minimum, &s.Minimum}, {&out.Maximum, &s.Maximum}} {
+		if *b.src != nil {
+			*b.dst = *b.src
+		}
+	}
+	for _, b := range []struct{ dst, src **int }{{&out.MinLength, &s.MinLength}, {&out.MaxLength, &s.MaxLength}, {&out.MinItems, &s.MinItems}, {&out.MaxItems, &s.MaxItems}} {
+		if *b.src != nil {
+			*b.dst = *b.src
+		}
+	}
+}
+
+func hasBounds(s *schema) bool {
+	return s.Minimum != nil || s.Maximum != nil || s.MinLength != nil || s.MaxLength != nil || s.MinItems != nil || s.MaxItems != nil
+}
+
 func dropNull(enum []any, names []string) ([]any, []string) {
 	i := slices.Index(enum, any(nil))
 	if i < 0 {

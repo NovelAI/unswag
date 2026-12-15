@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -23,7 +24,7 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 	pkg := fs.String("package", "", "Go package name (default: base name of -o)")
 	timings := fs.Bool("timings", false, "print per-phase timings to stderr")
 	cpuprofile := fs.String("cpuprofile", "", "write a CPU profile to `file`")
-	openapiOut := fs.String("openapi-out", "", "with a Swagger 2.0 -spec, also write its OpenAPI 3.1 form to `file`, which error pointers refer to")
+	openapiOut := fs.String("openapi-out", "", "also write the OpenAPI 3.1 document the client is generated from (a Swagger 2.0 -spec converted, -tags applied) to `file`; error pointers refer to it")
 	var tags listFlag
 	fs.Var(&tags, "tags", "comma-separated `tags`: generate only the operations with one of them, and the schemas they use")
 	if err := fs.Parse(args); err != nil {
@@ -51,7 +52,9 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("%s: %v", *spec, err)
 	}
 	if len(tags) > 0 {
-		clientgen.KeepTags(tree, tags)
+		if err := clientgen.KeepTags(tree, tags); err != nil {
+			return fmt.Errorf("%s: -tags: %v", *spec, err)
+		}
 	}
 	where := *spec
 	if swagger2.IsSwagger2(tree) {
@@ -60,16 +63,20 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("%s: %v", *spec, err)
 		}
 		where = *spec + " (in its OpenAPI 3.1 form; write it with -openapi-out)"
-		if *openapiOut != "" {
-			b, err := json.MarshalIndent(tree.Root, "", "  ")
-			if err != nil {
-				return err
-			}
-			if err := os.WriteFile(*openapiOut, append(b, '\n'), 0o644); err != nil {
-				return err
-			}
-			where = *spec + " (in its OpenAPI 3.1 form, " + *openapiOut + ")"
+	}
+	if *openapiOut != "" {
+		// The document as generated from: converted, and filtered by -tags.
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(tree.Root); err != nil {
+			return err
 		}
+		if err := os.WriteFile(*openapiOut, b.Bytes(), 0o644); err != nil {
+			return err
+		}
+		where = *spec + " (as written to " + *openapiOut + ")"
 	}
 	if err := clientgen.ValidateTree(tree); err != nil {
 		return fmt.Errorf("%s: %v", where, err)

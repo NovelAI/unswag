@@ -584,7 +584,8 @@
               "$ref": "#/definitions/models.Owner"
             }
           ],
-          "description": "Owner is null until the pet is adopted."
+          "description": "Owner is null until the pet is adopted.",
+          "x-nullable": true
         },
         "nickname": {
           "type": "string",

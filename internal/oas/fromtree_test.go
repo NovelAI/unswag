@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/novelai/slopapi/internal/jsontree"
@@ -20,8 +21,17 @@ func TestFromTreeMatchesDecode(t *testing.T) {
 	if len(files) < 5 {
 		t.Fatalf("found %d golden documents", len(files))
 	}
+	// Null fields are absent to both.
+	nulls := `{"openapi": "3.1.0", "info": {"title": "T", "version": "1", "description": null}, "tags": null, "servers": null,
+	  "paths": {"/x": {"summary": null, "get": {"tags": null, "summary": null, "deprecated": null, "parameters": null,
+	    "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object", "required": null,
+	      "properties": {"a": {"type": "integer", "minimum": null, "maxLength": null, "format": null}}}}}}}}}}}`
+	files = append(files, "inline:"+nulls)
 	for _, f := range files {
 		data, err := os.ReadFile(f)
+		if v, ok := strings.CutPrefix(f, "inline:"); ok {
+			data, err, f = []byte(v), nil, "document with nulls"
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -58,7 +58,7 @@ func TestDocsInBrowser(t *testing.T) {
 	// Nested rows expand on click: Pet.owner -> Owner.email.
 	b.click("#op-GetPet .op-head")
 	b.waitTrue(`return !!document.querySelector("#op-GetPet .tree .row")`)
-	b.eval(`for (const r of document.querySelectorAll("#op-GetPet .tree .row")) { if (r.querySelector(".k") && r.querySelector(".k").textContent === "owner") { r.click(); break } } return null`)
+	b.eval(`for (const r of document.querySelectorAll("#op-GetPet .tree .row")) { if (r.querySelector(".k") && r.querySelector(".k").firstChild.textContent === "owner") { r.click(); break } } return null`)
 	b.waitTrue(`return [...document.querySelectorAll("#op-GetPet .tree .kids .k")].some(k => k.textContent.startsWith("email"))`)
 
 	// Try it out without credentials is a 401.

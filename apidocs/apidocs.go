@@ -93,6 +93,7 @@ func New(spec []byte) (http.Handler, error) {
 		f := byName[name]
 		h := w.Header()
 		h.Set("Content-Type", f.ctype)
+		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("ETag", f.etag)
 		h.Set("Cache-Control", "no-cache")
 		if name == "index.html" {

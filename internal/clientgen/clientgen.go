@@ -922,7 +922,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		if pf == nil {
 			return fmt.Errorf("no path parameter %s", pname)
 		}
-		v := "url.PathEscape(toString(p." + pf.goName + "))"
+		v := "pathSegment(toString(p." + pf.goName + "))"
 		if strings.HasPrefix(pf.goType, "[]") && pf.goType != "[]byte" {
 			v = "joinPath(p." + pf.goName + ")" // OpenAPI simple style: a,b,c
 		}

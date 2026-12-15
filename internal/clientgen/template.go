@@ -207,9 +207,18 @@ func toString(v any) string {
 func joinPath[T any](vs []T) string {
 	parts := make([]string, len(vs))
 	for i, v := range vs {
-		parts[i] = url.PathEscape(toString(v))
+		parts[i] = pathSegment(toString(v))
 	}
 	return strings.Join(parts, ",")
+}
+
+// pathSegment escapes a path parameter. A value of "." or ".." is encoded
+// as well, so that it cannot move the request to another path.
+func pathSegment(s string) string {
+	if s == "." || s == ".." {
+		return strings.ReplaceAll(s, ".", "%%2E")
+	}
+	return url.PathEscape(s)
 }
 
 // cookieValue returns name=value for a Cookie header, or an error when the

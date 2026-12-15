@@ -759,6 +759,16 @@ func TestRun(t *testing.T) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
 		}
 	}
+	// A name from the document that carries a terminal escape sequence is
+	// shown escaped.
+	esc := filepath.Join(t.TempDir(), "openapi.json")
+	if err := os.WriteFile(esc, []byte(`{"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}, "components": {"schemas": {
+	    "A": {"type": "object", "properties": {"\u001b[2J\"": {"type": "string"}}}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := unswag(t, "client", "-spec", esc, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || strings.ContainsRune(stderr, 0x1b) || !strings.Contains(stderr, `\x1b[2J`) {
+		t.Errorf("escape sequence: exit %d, stderr %q", code, stderr)
+	}
 	// A validation error in the converted document names the file
 	// -openapi-out writes, which the pointer refers to.
 	bad := filepath.Join(t.TempDir(), "swagger.json")
@@ -779,7 +789,7 @@ func TestRun(t *testing.T) {
 // Swagger 2.0 document whose names, media types and statuses need care:
 // escaped definition names, a binary definition by reference, a JSON
 // error from a PDF endpoint, a declared Accept header, text, a default
-// success answered with 204, and reference cycles. Constraints survive
+// success answered with 204, a ".." path parameter, and reference cycles. Constraints survive
 // in the -openapi-out document.
 func TestClientFromSwagger2Edges(t *testing.T) {
 	spec := `{"swagger": "2.0", "info": {"title": "T & <b>", "version": "1"}, "host": "api.example.com", "basePath": "/v1",
@@ -807,7 +817,8 @@ func TestClientFromSwagger2Edges(t *testing.T) {
 	    "/text": {"get": {"tags": ["e"], "produces": ["text/plain"], "responses": {"200": {"description": "ok", "schema": {"type": "string"}}}}},
 	    "/loop": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Loop1"}}}}},
 	    "/num": {"get": {"tags": ["e"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Num"}}}}},
-	    "/other": {"get": {"tags": ["other"], "parameters": [{"$ref": "#/parameters/Unused"}], "responses": {"204": {"description": "ok"}}}}
+	    "/other": {"get": {"tags": ["other"], "parameters": [{"$ref": "#/parameters/Unused"}], "responses": {"204": {"description": "ok"}}}},
+	    "/items/{id}": {"get": {"tags": ["e"], "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}], "responses": {"204": {"description": "ok"}}}}
 	  }}`
 	dir := t.TempDir()
 	files := map[string]string{
@@ -851,6 +862,14 @@ func TestRun(t *testing.T) {
 			w.WriteHeader(204)
 		case "/v1/text":
 			w.Write([]byte("hello"))
+		case "/v1/items/..":
+			// A dot segment stays a value, not a move up the path.
+			if r.URL.EscapedPath() != "/v1/items/%2E%2E" {
+				t.Errorf("items path: %q", r.URL.EscapedPath())
+			}
+			w.WriteHeader(204)
+		default:
+			t.Errorf("unexpected path %q", r.URL.EscapedPath())
 		}
 	}))
 	defer srv.Close()
@@ -882,6 +901,9 @@ func TestRun(t *testing.T) {
 	}
 	if s, err := cl.GetText(t.Context(), c.GetTextParams{}); err != nil || *s != "hello" {
 		t.Errorf("text: %v, %v", s, err)
+	}
+	if err := cl.GetItemsID(t.Context(), c.GetItemsIDParams{ID: ".."}); err != nil {
+		t.Errorf("items: %v", err)
 	}
 	var _ c.Loop1 // a reference cycle compiles
 }

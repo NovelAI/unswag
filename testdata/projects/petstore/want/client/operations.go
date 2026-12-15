@@ -161,7 +161,7 @@ type GetPetParams struct {
 //
 // Get a pet
 func (c *Client) GetPet(ctx context.Context, p GetPetParams, editors ...RequestEditor) (*Pet, error) {
-	path := "/pets/" + url.PathEscape(toString(p.ID))
+	path := "/pets/" + pathSegment(toString(p.ID))
 	query := url.Values{}
 	header := http.Header{}
 	header.Set("Accept", "application/json")
@@ -206,7 +206,7 @@ type ReplacePetResult struct {
 //
 // Replace a pet
 func (c *Client) ReplacePet(ctx context.Context, p ReplacePetParams, editors ...RequestEditor) (*ReplacePetResult, error) {
-	path := "/pets/" + url.PathEscape(toString(p.ID))
+	path := "/pets/" + pathSegment(toString(p.ID))
 	query := url.Values{}
 	header := http.Header{}
 	header.Set("Accept", "application/json")
@@ -255,7 +255,7 @@ type RemovePetParams struct {
 //
 // Remove a pet
 func (c *Client) RemovePet(ctx context.Context, p RemovePetParams, editors ...RequestEditor) error {
-	path := "/pets/" + url.PathEscape(toString(p.ID))
+	path := "/pets/" + pathSegment(toString(p.ID))
 	query := url.Values{}
 	header := http.Header{}
 	resp, err := c.do(ctx, "DELETE", path, query, header, nil, editors)
@@ -286,7 +286,7 @@ type GetCardParams struct {
 //
 // Get a pet's card
 func (c *Client) GetCard(ctx context.Context, p GetCardParams, editors ...RequestEditor) (*PetCard, error) {
-	path := "/pets/" + url.PathEscape(toString(p.ID)) + "/card"
+	path := "/pets/" + pathSegment(toString(p.ID)) + "/card"
 	query := url.Values{}
 	header := http.Header{}
 	header.Set("Accept", "application/json")
@@ -318,7 +318,7 @@ type GetPhotoParams struct {
 //
 // Deprecated: the API marks this operation as deprecated.
 func (c *Client) GetPhoto(ctx context.Context, p GetPhotoParams, editors ...RequestEditor) ([]byte, error) {
-	path := "/pets/" + url.PathEscape(toString(p.ID)) + "/photo"
+	path := "/pets/" + pathSegment(toString(p.ID)) + "/photo"
 	query := url.Values{}
 	header := http.Header{}
 	header.Set("Accept", "image/png")
@@ -355,7 +355,7 @@ type UploadPhotoParams struct {
 //
 // Upload a photo
 func (c *Client) UploadPhoto(ctx context.Context, p UploadPhotoParams, editors ...RequestEditor) error {
-	path := "/pets/" + url.PathEscape(toString(p.ID)) + "/photo"
+	path := "/pets/" + pathSegment(toString(p.ID)) + "/photo"
 	query := url.Values{}
 	header := http.Header{}
 	var body io.Reader

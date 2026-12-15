@@ -341,7 +341,7 @@ func (r *renderer) operation(o opRef) {
 	for _, code := range oas.SortedKeys(op.Responses) {
 		resp := op.Responses[code]
 		class := "other"
-		if len(code) == 3 {
+		if len(code) == 3 && code[0] >= '1' && code[0] <= '5' {
 			class = "s" + code[:1] + "xx"
 		}
 		r.w("<tr><td class=\"code ", class, "\">", esc(code), "</td><td>\n<p>", inline(resp.Description), "</p>\n")
@@ -416,7 +416,7 @@ func (r *renderer) typeLabel(s *oas.Schema) string {
 			label = "object"
 		}
 	default:
-		label = t
+		label = esc(t) // the type string comes from the document
 		if s.Format != "" {
 			label += "(" + esc(s.Format) + ")"
 		} else if s.ContentMediaType != "" {

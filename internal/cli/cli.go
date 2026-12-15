@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/pprof"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/novelai/unswag/internal/annot"
 )
@@ -70,11 +72,34 @@ func printErr(w io.Writer, err error) {
 	var ds annot.Diags
 	if errors.As(err, &ds) {
 		for _, d := range ds {
-			fmt.Fprintln(w, relDiag(d))
+			fmt.Fprintln(w, printable(relDiag(d)))
 		}
 		return
 	}
-	fmt.Fprintf(w, "unswag: %v\n", err)
+	fmt.Fprintf(w, "unswag: %s\n", printable(err.Error()))
+}
+
+// printable shows control characters other than newline and tab as Go
+// escapes. Errors quote names from documents written by others, and an
+// escape sequence among them would otherwise reach the terminal.
+func printable(s string) string {
+	if !strings.ContainsFunc(s, isHidden) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if isHidden(r) {
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func isHidden(r rune) bool {
+	return r != '\n' && r != '\t' && (unicode.IsControl(r) || r == '\u2028' || r == '\u2029')
 }
 
 func relDiag(d annot.Diag) string {

@@ -4,6 +4,7 @@ package migrate
 
 import (
 	"bytes"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -171,6 +172,20 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 				msgs = append(msgs, "@"+key+" -> @"+canon)
 			}
 			switch canon {
+			case "Success", "Failure", "Response":
+				// 204, 205 and 304 have no body; swag accepts a type there
+				// ({string} string), slopapi does not.
+				f := annot.Fields(body)
+				if len(f) >= 2 && strings.HasPrefix(f[1], "{") && !slices.ContainsFunc(strings.Split(f[0], ","), func(c string) bool { return c != "204" && c != "205" && c != "304" }) {
+					drop := 2
+					if len(f) > 2 && !strings.HasPrefix(f[2], `"`) {
+						drop = 3 // the type after {object}, or swag's repeated primitive
+					}
+					kept := append([]string{f[0]}, f[drop:]...)
+					bodyAt := strings.Index(text, "@") + 1 + len(canon)
+					text = text[:bodyAt] + " " + strings.Join(kept, " ")
+					msgs = append(msgs, fmt.Sprintf("dropped the type of a %s response, which has no body", f[0]))
+				}
 			case "Param":
 				// swag matches attribute names in any case: Enums(a,b). Each
 				// field is found from the end of the previous one, so text

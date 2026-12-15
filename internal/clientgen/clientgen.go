@@ -653,6 +653,9 @@ func preferredMime(content map[string]*oas.MediaType) string {
 	return keys[0]
 }
 
+// noBody reports whether a status never has a response body.
+func noBody(code string) bool { return code == "204" || code == "205" || code == "304" }
+
 // baseMime returns a media type without parameters, in lower case:
 // "application/json;charset=utf-8" is application/json.
 func baseMime(m string) string {
@@ -742,7 +745,9 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		}
 		r := op.Responses[code]
 		s := success{code: code}
-		if m := preferredMime(r.Content); m != "" {
+		// 204, 205 and 304 never carry a body (net/http does not send one),
+		// whatever the document says.
+		if m := preferredMime(r.Content); m != "" && !noBody(code) {
 			s.mime = m
 			s.json = isJSON(m)
 			if s.json {

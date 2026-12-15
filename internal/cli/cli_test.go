@@ -604,7 +604,8 @@ func TestClientFromSwagger2(t *testing.T) {
 	    "/envelope": {"get": {"tags": ["items"], "produces": ["*/*"], "responses": {"200": {"description": "swag's Response{data=Item}",
 	      "schema": {"allOf": [{"$ref": "#/definitions/Envelope"}, {"type": "object", "properties": {"data": {"$ref": "#/definitions/Item"}}}]}}}}},
 	    "/login": {"post": {"tags": ["items"], "consumes": ["application/x-www-form-urlencoded; charset=utf-8"],
-	      "parameters": [{"name": "user", "in": "formData", "type": "string", "required": true}], "responses": {"204": {"description": "ok"}}}},
+	      "parameters": [{"name": "user", "in": "formData", "type": "string", "required": true}],
+	      "responses": {"204": {"description": "a 204 never has a body, whatever its schema says", "schema": {"type": "string"}}}}},
 	    "/upload": {"post": {"tags": ["files"], "consumes": ["multipart/form-data"], "produces": ["application/octet-stream"],
 	      "parameters": [{"name": "file", "in": "formData", "type": "file", "required": true},
 	        {"name": "ids", "in": "formData", "type": "array", "items": {"type": "string"}},
@@ -1040,7 +1041,7 @@ func TestMigrateSwagRewrites(t *testing.T) {
 			"//\t@Param\tids\tquery\t[]string\tfalse\t\"IDs\"\n" +
 			"//\t@Param\tmany\tquery\t[]string\tfalse\t\"Many\"\tcollectionFormat(multi)\n" +
 			"//\t@Param\ttags\tformData\t[]string\tfalse\t\"Tags\"\n" +
-			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\n//@Router\t/list [post]\nfunc List() {}\n",
+			"//\t@Accept\tjson\n//\t@Body\tapplication/json\n//\t@Success\t204\t{string}\tstring\t\"done\"\n//@Router\t/list [post]\nfunc List() {}\n",
 		"crlf.go": "package main\r\n\r\nfunc setup() {}\r\n\r\n//\t@Body\tjson\r\n//\t@Accept\tjson\r\n//\t@Success\t204\r\n//\t@Router\t/crlf [post]\r\nfunc C() {}\r\n",
 	}
 	for n, c := range files {
@@ -1057,7 +1058,7 @@ func TestMigrateSwagRewrites(t *testing.T) {
 	// Tab runs vary with alignment; compare with each run as one space.
 	flat := regexp.MustCompile(`\t+`).ReplaceAllString(op, " ")
 	for _, want := range []string{"// @Summary List", `"one of Enums(a) maybe" enums(A,B)`, `example(Enums(a)) enums(a,b)`,
-		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, "// @Router /list [post]"} {
+		`"IDs" collectionFormat(csv)`, `"Many" collectionFormat(multi)`, `"Tags" collectionFormat(csv)`, `// @Success 204 "done"`, "// @Router /list [post]"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("op.go lacks %q:\n%s", want, op)
 		}

@@ -141,6 +141,21 @@ Rules of the generated code:
 
 The generator reads the subset of OpenAPI 3.1 that `slopapi gen` writes. Before generating, it checks the document; a construct outside that subset is an error that names its JSON pointer. Examples are `oneOf`, `allOf`, unions other than "X or null", references outside schemas or to other files, status patterns such as `2XX`, empty `content`, `null` where an object is expected, parameter `style`, `explode` other than `false` on a query array, parameters that are not scalars, arrays of scalars, or (in query) maps of scalars, and object bodies with a media type other than JSON or a form.
 
+`-tags a,b` generates only the operations that have one of the tags, and only the schemas they use.
+
+### Swagger 2.0 input
+
+`-spec` also takes a Swagger 2.0 document, such as one written by swag or published by a third party. The client generator converts it to OpenAPI 3.1 first and then applies the checks above, so an error names a JSON pointer in that converted form, except for conversion errors, which name one in the Swagger 2.0 document. The conversion:
+
+- turns a body parameter into the request body under each `consumes` type, and `formData` parameters into an object body (multipart when a field is a file);
+- maps `collectionFormat: csv` on a query or form array to one comma-separated value and `multi` to repeated values; `csv` is the only format of a path or header array, and other formats are errors;
+- writes a response schema under each `produces` type, and a `type: file` response as bytes;
+- turns `x-nullable` into a null type, `format: byte` into base64, `type: file` and `format: binary` into bytes, and merges the properties of `allOf` members into one object;
+- inlines global parameters and responses used by `$ref`, and lets operation parameters override path-level ones;
+- names an operation without `operationId` after its method and path, as go-swagger does: `GET /pets/{id}` becomes `GetPetsID`.
+
+`discriminator` and references outside the document are errors. Media types with parameters (`application/json;charset=utf-8`) count as their base type, and requests send them as written.
+
 ## Migrating from swag
 
 ```

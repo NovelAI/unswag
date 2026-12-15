@@ -54,6 +54,7 @@ var schemaKeys = []string{
 	"properties", "required", "items", "additionalProperties", "anyOf", "enum", "default",
 	"examples", "example", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems",
 	"deprecated", "readOnly", "writeOnly", "pattern", "x-enum-varnames",
+	"exclusiveMinimum", "exclusiveMaximum", "multipleOf", "uniqueItems",
 }
 
 func (v *validator) document() {
@@ -252,14 +253,14 @@ func (v *validator) content(ptr string, raw any, request bool) {
 	}
 	// The client sends JSON when the body offers it, so the other media
 	// types of such a body are not checked.
-	hasJSON := slices.ContainsFunc(oas.SortedKeys(c), func(m string) bool { return m == "application/json" || strings.HasSuffix(m, "+json") })
+	hasJSON := slices.ContainsFunc(oas.SortedKeys(c), isJSON)
 	for _, m := range oas.SortedKeys(c) {
 		mp := ptr + "/" + esc(m)
 		mt, ok := v.object(mp, c[m])
 		if !ok {
 			continue
 		}
-		form := m == "application/x-www-form-urlencoded" || m == "multipart/form-data"
+		form := isForm(m)
 		for _, k := range oas.SortedKeys(mt) {
 			if k != "schema" && !(k == "encoding" && request && form) {
 				v.bad(mp+"/"+esc(k), "%q is not supported", k)
@@ -285,12 +286,12 @@ func (v *validator) content(ptr string, raw any, request bool) {
 			continue
 		}
 		v.schema(mp+"/schema", s)
-		if !request || (hasJSON && !(m == "application/json" || strings.HasSuffix(m, "+json"))) {
+		if !request || (hasJSON && !isJSON(m)) {
 			continue
 		}
 		switch {
-		case m == "application/json" || strings.HasSuffix(m, "+json"):
-		case m == "application/x-www-form-urlencoded" || m == "multipart/form-data":
+		case isJSON(m):
+		case isForm(m):
 			t := v.deref(s)
 			props := obj(t["properties"])
 			if len(props) == 0 {

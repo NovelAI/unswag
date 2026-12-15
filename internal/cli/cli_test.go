@@ -565,6 +565,141 @@ func TestSwagger2Unsupported(t *testing.T) {
 	}
 }
 
+// TestClientFromSwagger2 generates a client from a Swagger 2.0 document
+// and runs it against a server: allOf merged into one struct, x-nullable,
+// format byte, a global parameter and response by $ref, a path-level
+// parameter, csv query, header and form arrays, media types with a charset,
+// a multipart file, a file response, operations named from method and path,
+// and -tags keeping only the tagged operations and the schemas they use. A
+// document written by swag generates a client that compiles.
+func TestClientFromSwagger2(t *testing.T) {
+	spec := `{"swagger": "2.0", "info": {"title": "T", "version": "1"},
+	  "host": "example.com", "basePath": "/v1", "schemes": ["https"],
+	  "consumes": ["application/json;charset=utf-8"], "produces": ["application/json;charset=utf-8"],
+	  "securityDefinitions": {"Key": {"type": "apiKey", "in": "header", "name": "X-Key"}},
+	  "parameters": {"Trace": {"name": "X-Trace", "in": "header", "type": "array", "items": {"type": "string"}}},
+	  "responses": {"Problem": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}}},
+	  "definitions": {
+	    "Problem": {"type": "object", "properties": {"msg": {"type": "string"}}},
+	    "Base": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer", "format": "int64"}}},
+	    "Item": {"allOf": [{"$ref": "#/definitions/Base"}, {"type": "object", "properties": {
+	      "name": {"type": "string", "x-nullable": true}, "data": {"type": "string", "format": "byte"}}}]},
+	    "Unused": {"type": "object", "properties": {"x": {"type": "string"}}}
+	  },
+	  "paths": {
+	    "/items/{id}": {
+	      "parameters": [{"name": "id", "in": "path", "required": true, "type": "integer", "format": "int64"}],
+	      "post": {"tags": ["items"], "parameters": [
+	          {"$ref": "#/parameters/Trace"},
+	          {"name": "tags", "in": "query", "type": "array", "items": {"type": "string"}},
+	          {"name": "item", "in": "body", "required": true, "schema": {"$ref": "#/definitions/Item"}}],
+	        "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Item"}}, "400": {"$ref": "#/responses/Problem"}}}},
+	    "/upload": {"post": {"tags": ["files"], "consumes": ["multipart/form-data"], "produces": ["application/octet-stream"],
+	      "parameters": [{"name": "file", "in": "formData", "type": "file", "required": true},
+	        {"name": "ids", "in": "formData", "type": "array", "items": {"type": "string"}}],
+	      "responses": {"200": {"description": "the file back", "schema": {"type": "file"}}}}},
+	    "/other": {"get": {"tags": ["other"], "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Unused"}}}}}
+	  }}`
+	dir := t.TempDir()
+	files := map[string]string{
+		"swagger.json": spec,
+		"go.mod":       "module example.com/sw2\n\ngo 1.27\n",
+		"run_test.go": `package sw2
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/sw2/c"
+)
+
+func TestRun(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/items/7":
+			if r.Header.Get("Content-Type") != "application/json;charset=utf-8" || r.Header.Get("X-Trace") != "a,b" || r.URL.RawQuery != "tags=x%2Cy" {
+				t.Errorf("request: %q %q %q", r.Header.Get("Content-Type"), r.Header.Get("X-Trace"), r.URL.RawQuery)
+			}
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			w.Header().Set("Content-Type", "application/json;charset=utf-8")
+			if in["name"] == nil {
+				w.WriteHeader(400)
+				w.Write([]byte(` + "`" + `{"msg":"no name"}` + "`" + `))
+				return
+			}
+			json.NewEncoder(w).Encode(in)
+		case "/v1/upload":
+			f, _, err := r.FormFile("file")
+			if err != nil || r.FormValue("ids") != "x,y" {
+				t.Errorf("upload: %v, ids %q", err, r.FormValue("ids"))
+				return
+			}
+			b, _ := io.ReadAll(f)
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write(b)
+		}
+	}))
+	defer srv.Close()
+	cl := c.New(srv.URL + "/v1")
+	item, err := cl.PostItemsID(t.Context(), c.PostItemsIDParams{ID: 7, XTrace: []string{"a", "b"}, Tags: []string{"x", "y"},
+		Body: c.Item{ID: 7, Name: c.Ptr("n"), Data: []byte("hi")}})
+	if err != nil || item.ID != 7 || *item.Name != "n" || string(item.Data) != "hi" {
+		t.Errorf("item: %+v, %v", item, err)
+	}
+	_, err = cl.PostItemsID(t.Context(), c.PostItemsIDParams{ID: 7, XTrace: []string{"a", "b"}, Tags: []string{"x", "y"}, Body: c.Item{ID: 7}})
+	var apiErr *c.APIError
+	if !errors.As(err, &apiErr) || *apiErr.Decoded.(*c.Problem).Msg != "no name" {
+		t.Errorf("400: %v", err)
+	}
+	b, err := cl.PostUpload(t.Context(), c.PostUploadParams{Body: c.PostUploadBody{File: []byte("data"), IDs: []string{"x", "y"}}})
+	if err != nil || string(b) != "data" {
+		t.Errorf("upload: %q, %v", b, err)
+	}
+}
+`,
+	}
+	for n, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustRun(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(dir, "c"), "-tags", "items,files")
+	models := string(read(t, filepath.Join(dir, "c", "models.go")))
+	if strings.Contains(models, "Unused") || strings.Contains(string(read(t, filepath.Join(dir, "c", "operations.go"))), "GetOther") {
+		t.Error("-tags kept an untagged operation or its schema")
+	}
+	goTest(t, dir, "./...")
+
+	// A document swag wrote: definitions, body parameters named json, no
+	// operationIds.
+	compileClient(t, filepath.Join(projects, "swagstyle", "swagger.json"))
+
+	// What has no OpenAPI 3.1 equivalent is an error with its pointer in
+	// the Swagger 2.0 document.
+	for name, c := range map[string]struct{ doc, want string }{
+		"collection format": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"parameters": [
+		    {"name": "q", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "ssv"}], "responses": {"200": {"description": "ok"}}}}}}`,
+			`#/paths/~1x/get/parameters/0/collectionFormat: collectionFormat ssv is not supported`},
+		"discriminator": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {}, "definitions": {"Pet": {"type": "object", "discriminator": "kind", "properties": {"kind": {"type": "string"}}}}}`,
+			`#/definitions/Pet/discriminator: discriminator is not supported`},
+		"missing definition": {`{"swagger": "2.0", "info": {"title": "T", "version": "1"}, "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Nope"}}}}}}}`,
+			`#/paths/~1x/get/responses/200/schema/$ref: no definition "#/definitions/Nope"`},
+	} {
+		p := filepath.Join(t.TempDir(), "swagger.json")
+		if err := os.WriteFile(p, []byte(c.doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, stderr, code := slopapi(t, "client", "-spec", p, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, c.want) {
+			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
+		}
+	}
+}
+
 // TestJSONRules generates schemas for types that exercise encoding/json's
 // field rules, then validates the JSON that encoding/json actually produces
 // for those types against the generated schemas.

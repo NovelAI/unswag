@@ -639,19 +639,36 @@ func preferredMime(content map[string]*oas.MediaType) string {
 		return ""
 	}
 	for _, pref := range []string{"application/json", "application/x-www-form-urlencoded", "multipart/form-data"} {
-		if content[pref] != nil {
-			return pref
+		for _, k := range keys {
+			if baseMime(k) == pref {
+				return k
+			}
 		}
 	}
 	for _, k := range keys {
-		if strings.HasSuffix(k, "+json") {
+		if isJSON(k) {
 			return k
 		}
 	}
 	return keys[0]
 }
 
-func isJSON(m string) bool { return m == "application/json" || strings.HasSuffix(m, "+json") }
+// baseMime returns a media type without parameters, in lower case:
+// "application/json;charset=utf-8" is application/json.
+func baseMime(m string) string {
+	m, _, _ = strings.Cut(m, ";")
+	return strings.ToLower(strings.TrimSpace(m))
+}
+
+func isJSON(m string) bool {
+	b := baseMime(m)
+	return b == "application/json" || strings.HasSuffix(b, "+json")
+}
+
+func isForm(m string) bool {
+	b := baseMime(m)
+	return b == "application/x-www-form-urlencoded" || b == "multipart/form-data"
+}
 
 func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operation) error {
 	f := g.cur
@@ -917,7 +934,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		switch {
 		case isJSON(bodyMime):
 			f.p("%s\tb, err := jsonBody(%s)\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n", open, ref, open, open, zero, open, open)
-		case bodyMime == "application/x-www-form-urlencoded" || bodyMime == "multipart/form-data":
+		case isForm(bodyMime):
 			si := g.structs[g.resolve(bodySchema)]
 			if si == nil {
 				return fmt.Errorf("form body must be an object with properties")
@@ -925,7 +942,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 			if err := g.layout(si); err != nil {
 				return err
 			}
-			f.p("%s\tform := newFormBody(%t)\n", open, bodyMime == "multipart/form-data")
+			f.p("%s\tform := newFormBody(%t)\n", open, baseMime(bodyMime) == "multipart/form-data")
 			enc := op.RequestBody.Content[bodyMime].Encoding
 			for _, fi := range si.fields {
 				expr := ref + "." + fi.goName
@@ -944,7 +961,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 		default:
 			f.p("%s\tbody = rawBody(%s)\n", open, ref)
 		}
-		if bodyMime != "application/x-www-form-urlencoded" && bodyMime != "multipart/form-data" {
+		if !isForm(bodyMime) {
 			f.p("%s\theader.Set(\"Content-Type\", %s)\n", open, strconv.Quote(bodyMime))
 		}
 		if open != "" {

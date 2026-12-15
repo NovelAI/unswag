@@ -194,9 +194,17 @@ func (b *browser) element(css string) string {
 	return ""
 }
 
+// click scrolls the element to the middle of the viewport first: WebDriver
+// leaves an element that is already in view where it is, which can be under
+// the sticky header, and the header then receives the click.
 func (b *browser) click(css string) {
 	b.t.Helper()
-	b.call("POST", fmt.Sprintf("%s/element/%s/click", b.session, b.element(css)), map[string]any{}, nil)
+	id := b.element(css)
+	b.call("POST", b.session+"/execute/sync", map[string]any{
+		"script": `arguments[0].scrollIntoView({block: "center"})`,
+		"args":   []any{map[string]any{"element-6066-11e4-a52e-4f735466cecf": id}},
+	}, nil)
+	b.call("POST", fmt.Sprintf("%s/element/%s/click", b.session, id), map[string]any{}, nil)
 }
 
 func (b *browser) fill(css, text string) {

@@ -1,0 +1,51 @@
+api/api.go:6:4: @tag.name pets is declared twice
+api/api.go:12:4: security scheme Key is defined twice
+api/api.go:16:4: security scheme name "Has Space" may only contain letters, digits, '.', '-' and '_'
+api/api.go:23:4: @schemes: unknown scheme "gopher" (want http, https, ws or wss)
+api/api.go:24:4: @schemes is given twice; list every scheme on one line
+api/api.go:25:4: @in belongs directly after a @securityDefinitions line
+api/api.go:26:4: unknown general key @Accepts
+api/api.go:28:4: security scheme Typo: @in must be header, query or cookie, got "headers"
+api/api.go:32:4: unknown general key @lisence.name; use @license.name
+api/api.go:33:4: unknown general key @hostname
+api/api.go:37:4: @security Nope: no @securityDefinitions with that name
+api/api.go:49:4: unknown operation key @Sumary; use @Summary
+api/api.go:56:4: unknown operation key @Produces; use @Produce
+api/api.go:63:4: nope.Thing: no package named nope declares Thing
+api/api.go:69:4: generic type instantiations are not supported yet
+api/api.go:83:1: operationId Get is also used at api/api.go:77; add @ID to one of them
+api/api.go:90:1: route /items/{id} has {id} but no `@Param id path ...`
+api/api.go:94:4: operation block is not the doc comment of a function (remove the blank line between it and the func?)
+api/api.go:110:1: @Security Nope: no @securityDefinitions with that name
+api/api.go:115:4: response 401 application/json is documented twice (also at line 114)
+api/api.go:121:4: @Param: unknown parameter location "somewhere" (want one of path, query, header, cookie, body, formData)
+api/api.go:122:4: @Success: bad status code "600" (want three digits, 100 to 599, or default)
+api/api.go:129:6: schema name "Spaced Name" (from the @name) may only contain letters, digits, '.', '-' and '_'; set one with @name
+api/api.go:136:4: @Summary: only one @Summary is allowed (the first is at line 135)
+api/api.go:137:4: @Success: {string} takes no type, got "Spaced"; use {object} Spaced
+api/api.go:138:4: @Header: unexpected "trailing"
+api/api.go:145:4: response 200: {file} needs a binary @Produce type (have application/json)
+api/api.go:158:4: parameter limit (query) is documented twice (also at line 157)
+api/api.go:160:4: parameter f (formData) is documented twice (also at line 159)
+api/api.go:167:2: embedded generic type instantiations are not supported yet
+api/api.go:172:4: @Success: bad status code "0200" (want three digits, 100 to 599, or default)
+api/api.go:173:4: @Router: path "relative" must start with /
+api/api.go:184:4: @Success: {integer} takes no type, got "file"; use {object} file
+api/api.go:195:4: @Success without @Router: Misspelt is not documented
+api/api.go:201:4: @Param filter: a query parameter must be a scalar, an array of scalars, or (in query) a map of scalars; list a struct's fields as separate parameters
+api/api.go:202:4: @Param multi: a query parameter must be a scalar, an array of scalars, or (in query) a map of scalars; list a struct's fields as separate parameters
+api/api.go:209:4: @Accept: unknown media type "jsno" (want type/subtype or an alias such as json)
+api/api.go:217:4: @Param filter: a formData field must be a scalar, a file, or an array of them
+api/api.go:225:4: @Param body: a text/plain body is sent as text or bytes, so its type must be string or file (or @Accept json)
+api/api.go:232:4: @Param: collectionFormat(ssv) is not supported (want csv or multi)
+api/api.go:233:4: @Param: unknown attribute "Enums"; use enums
+api/api.go:240:4: @Param a: collectionFormat applies to query and formData arrays only
+api/api.go:247:4: @Name in a type comment: use @name
+api/api.go:254:2: json tag name "it's": encoding/json cuts it at the quote or backslash; use letters, digits and punctuation other than quotes
+api/api.go:259:2: min=-1: a length cannot be negative
+api/api.go:264:2: json:",embed" on a field that is not a struct is not supported
+api/api.go:278:4: @Param body: a form body must be a struct whose fields are scalars, files, or arrays of them
+api/api.go:286:4: @Param q: minlength: a length cannot be negative
+api/api.go:293:4: @Header: bad kind "{{string}}"
+nomarker/nomarker.go:8:4: @Success without @Router: Lost is not documented
+shouting/shouting.go:9:4: unknown operation key @ROUTER; use @Router

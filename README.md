@@ -1,0 +1,189 @@
+# slopapi
+
+slopapi reads swag-style annotation comments in Go source and produces an OpenAPI 3.1 document, static HTML documentation, and a Go client. It replaces the combination of swaggo/swag (spec generation and `swag fmt`), http-swagger (documentation UI), and go-swagger (client generation).
+
+- `slopapi gen` writes `openapi.json`, a complete server-rendered `index.html`, and a `docs.go` file whose `Handler()` serves both.
+- `slopapi fmt` aligns annotation comments with the same layout as `swag fmt`, and changes nothing else in the file.
+- `slopapi client` generates a Go client that depends only on the standard library.
+- `slopapi migrate swag` rewrites spellings that swag accepts and slopapi rejects, then compares the new document with the old Swagger 2.0 one.
+
+The module path is `github.com/novelai/slopapi`. The minimum Go version is 1.27. The license is MIT.
+
+## Install
+
+```
+go install github.com/novelai/slopapi/cmd/slopapi@latest
+```
+
+or, to build it with the module's own toolchain on every run, as a tool dependency (Go 1.24 or newer):
+
+```
+go get -tool github.com/novelai/slopapi/cmd/slopapi
+go tool slopapi gen
+```
+
+slopapi reads Go code with the standard library of the Go it was built with, and documents that version's `encoding/json` rules. `gen`, `migrate` and `fmt` stop with an error when the module's `go.mod` or `go.work` declares a newer Go version than that, or contains a directive slopapi cannot parse; rebuild slopapi with the newer Go. A tool dependency rebuilds it automatically.
+
+## Generating the document and documentation
+
+```
+slopapi gen -d . -o docs
+```
+
+`-d` is the module directory to scan (in a workspace, the module's directory, not the `go.work` directory) and `-o` is the output directory. The command writes these files to the output directory:
+
+| File | Content |
+|---|---|
+| `openapi.json` | The OpenAPI 3.1 document. Keys are in a fixed order, so two runs on the same input produce identical bytes. |
+| `index.html` | Every operation, parameter, request body, response, and schema, rendered as HTML at generation time. The page is complete without JavaScript, so `curl` or an agent that fetches the URL receives the full documentation. |
+| `style.css`, `app.js` | Styling, and an optional filter box. No file loads anything from another host. |
+| `docs.go` | Embeds the files above and defines `Handler()`. The package name is the base name of `-o` unless `-package` sets it. |
+
+Other flags:
+
+- `-exclude-tags a,b` leaves out every operation that has one of the tags.
+- `-dirs a,b` scans more directories of the module or workspace. A module that holds several APIs passes one service's directory, which has the general info, as `-d`, and the shared handler packages as `-dirs`. `gen` warns when it finds no operations.
+- `-spec-only` writes only `openapi.json`.
+- `-timings` prints the time of each phase to stderr, and reports whether the `go list` fallback ran (see Type resolution).
+- `-cpuprofile file` writes a CPU profile.
+
+Files whose content is unchanged are not rewritten, so their modification times stay the same.
+
+On an annotation error, `gen` prints every problem it finds, each as `file:line:column: message`, and writes nothing.
+
+### Serving the documentation
+
+`Handler()` serves `index.html` for any path that ends in `/`, and `openapi.json` and the assets by their file name. A path whose last element has no dot and names no file is redirected to the same path with a trailing slash, so a router that passes the mount point itself (chi's `Mount` passes `/docs`) reaches the page; any other path gets 404. It sets `ETag` and answers a matching `If-None-Match` (an entity tag, a list, or `*`) with 304. It works with or without prefix stripping:
+
+```go
+mux.Handle("/docs/", http.StripPrefix("/docs", docs.Handler()))
+```
+
+```go
+r.Mount("/docs", docs.Handler()) // chi
+```
+
+When `StripPrefix` leaves an empty path (`/docs` with `StripPrefix("/docs", ...)` on an exact pattern), the handler redirects to the original request path plus `/`, so the relative links in `index.html` resolve. Links to the documentation end in `/` (`/docs/`). The generated handler uses only the standard library; the consuming module does not depend on slopapi.
+
+The page works without JavaScript. With JavaScript, `app.js` collapses operations into rows, renders expandable schema trees with generated examples, and adds an Authorize dialog (credentials are kept in the tab's sessionStorage) and Try it out. Browsers do not let a page set the `Cookie` header, so Try it out does not send cookie parameters or cookie API keys; the curl command it shows includes them.
+
+## Formatting annotations
+
+```
+slopapi fmt [-l] [-check] [path ...]
+```
+
+Without flags, `fmt` rewrites files in place. `-l` lists the files that would change. `-check` lists them and exits with status 1 if there are any, for use in CI. Paths default to the current directory; directories are walked recursively, test files included, skipping `vendor`, `testdata`, nested modules, and generated files (a `// Code generated ... DO NOT EDIT.` line before the package clause). A file that fails to parse is reported and the others are still processed.
+
+The layout matches swag v1.16 `swag fmt`: each annotation line becomes `//\t@Key\t<body>`, fields of `@Param`, `@Success`, `@Failure`, `@Response`, and `@Header` are separated by tabs, and all annotation lines of one comment group are aligned into columns. A codebase already formatted by `swag fmt` therefore produces no diff.
+
+`slopapi fmt` differs from `swag fmt` in these ways:
+
+- It does not run goimports. `swag fmt` runs goimports on every file it visits, which reorders imports and moves comments that have nothing to do with annotations.
+- It formats only the comment groups that `slopapi gen` reads: operation blocks (groups with `@Router`), the general info block (the same groups gen reads; see docs/annotations.md), and type comments with `@name` or `@Description`, including indented and trailing ones. `swag fmt` rewrites any comment line that starts with `@`, including `@param` prose in ordinary doc comments and comments inside function bodies.
+- In a doc comment that mixes `/* */` and `//` comments it only aligns, as gofmt leaves such groups alone.
+- For a doc comment, it applies the same reformatting that gofmt applies (`go/doc/comment`), so gofmt never changes its output.
+- It leaves alone a comment line that contains a form feed or vertical tab. `text/tabwriter` treats those characters as line breaks, and `swag fmt` produces a file that does not parse.
+
+The output satisfies two properties, which fuzz tests check: formatting twice gives the same result as formatting once, and gofmt does not change the result. A comment group for which the swag layout and gofmt's doc comment rules never agree is left unchanged, and `fmt` prints its position on stderr.
+
+## Generating a client
+
+```
+slopapi client -spec docs/openapi.json -o client/apiclient
+```
+
+The command writes `client.go`, `models.go`, and `operations.go`. The package name is the base name of `-o` unless `-package` sets it.
+
+```go
+c := apiclient.New("https://api.example.com",
+	apiclient.WithHTTPClient(httpClient),
+	apiclient.WithRequestEditor(func(r *http.Request) error {
+		r.Header.Set("Authorization", "Bearer "+token)
+		return nil
+	}))
+
+pet, err := c.GetPet(ctx, apiclient.GetPetParams{ID: 42})
+var apiErr *apiclient.APIError
+if errors.As(err, &apiErr) {
+	// apiErr.StatusCode, apiErr.Body, and apiErr.Decoded, which holds the
+	// type documented for that status, for example *apiclient.Error.
+}
+```
+
+Rules of the generated code:
+
+- Each operation is one method on `Client`, named by its operationId. Each method takes a params struct and optional per-call request editors.
+- Path parameters and required parameters are values. Optional parameters and optional fields are pointers (slices and maps excepted), so a zero value such as `false` can be sent and an absent value is left out; `apiclient.Ptr(v)` makes the pointer. The request body is the `Body` field of the params struct.
+- Arrays in query parameters repeat the parameter; arrays in path and header parameters are comma-separated (OpenAPI simple style). Cookie parameters are sent in one `Cookie` header, unescaped; a value with a byte RFC 6265 does not allow in a cookie is an error rather than being changed.
+- When an operation has one success type, the method returns it. A `default` response with that type, or a `default` response that is the only success description, also covers 2xx statuses that are not listed. A `default` written with `@Failure` (marked `x-slopapi-failure`) is never decoded as success. Every `default` response decodes into `APIError.Decoded` for error statuses. When it has several (for example 200 with one type and 201 with another), the method returns a result struct with `StatusCode` and one field per status. When it has none, the method returns only an error.
+- A response that is not JSON (`{file}`, `image/png`) is returned as `[]byte`. When one status has both a JSON and a binary media type, the client requests JSON.
+- JSON bodies, `application/x-www-form-urlencoded` forms, and `multipart/form-data` forms with file fields are supported.
+- Nullable fields are pointers. A required struct field that would make a type contain itself by value becomes a pointer.
+- Names follow Go conventions for initialisms: `id` becomes `ID`, `JsonError` becomes `JSONError`.
+
+The generator reads the subset of OpenAPI 3.1 that `slopapi gen` writes. Before generating, it checks the document; a construct outside that subset is an error that names its JSON pointer. Examples are `oneOf`, `allOf`, unions other than "X or null", references outside schemas or to other files, status patterns such as `2XX`, empty `content`, `null` where an object is expected, parameter `style`, `explode` other than `false` on a query array, parameters that are not scalars, arrays of scalars, or (in query) maps of scalars, and object bodies with a media type other than JSON or a form.
+
+## Migrating from swag
+
+```
+slopapi migrate swag -d . -compare docs/swagger.json
+```
+
+The command rewrites spellings that swag accepts and slopapi rejects, and formats only the files it rewrote: lower-case operation keys such as `@summary`, the aliases `@Produces` and `@Accepts`, `@Body`, which swag ignores, `@Param` attribute names in any case (`Enums(a,b)` becomes `enums(a,b)`), `@Security A || B`, which becomes one `@Security` line per alternative (swag documents `||` as either scheme but writes a requirement for both; slopapi follows the documented meaning), `@Security` lines that swag discards because a later empty `@Security` resets the list, `//@Key` without a space after `//`, and `required` or `optional` in the required field of `@Param`, which become `true` and `false`. A query or `formData` array without `collectionFormat` (other than `[]file`) gets the format swag used for it: the value of `@query.collection.format` (whose line is removed), or `-collection-format` when `swag init` ran with `--collectionFormat`, or `csv`, swag's default. Nothing is added for `multi`, which is slopapi's default. `-dirs` adds directories as for `gen`. `-compare` also reports a query or form array whose format changed. `@Body x` becomes `@Accept x`, or is removed when the block already has `@Accept x`. The command then formats the changed files, runs `gen`, and, with `-compare`, prints the semantic differences from the swag-generated Swagger 2.0 document: operations, parameters, request bodies, response codes and schemas, component names, and property names. `-n` prints the rewrites without writing files.
+
+The remaining differences are usually of three kinds:
+
+- Property names. swag converts Go field names without a `json` tag to camelCase. `encoding/json` does not, and slopapi documents what `encoding/json` sends.
+- Component names. swag sometimes names a component by its full import path because of a collision with a type that the document never references. slopapi only considers referenced types.
+- Errors that swag ignores, which slopapi reports: a status code documented twice, two handlers documenting the same route, and a path parameter declared with `in: query`.
+
+## Annotations
+
+[docs/annotations.md](docs/annotations.md) is the grammar reference. The grammar is a strict subset of swag's. An unknown key is an error that suggests the closest known key, so a misspelling such as `@Sumary` does not silently drop information.
+
+## Type resolution
+
+swag with `--parseDependency` parses every package the scanned code imports, directly or not. slopapi parses only the packages that contain annotations, then loads other packages when a type reference reaches them, and parses each package once.
+
+slopapi locates packages without starting the `go` command in the usual case. It reads `go.work`, `go.mod`, `replace` directives, and `vendor/modules.txt`, and maps an import path to a directory in a workspace module, `vendor/`, a replacement, or the module cache. Module paths without a dot are supported. It finds the module cache through `GOMODCACHE`, the `go env -w` file, or `GOPATH`. If a path cannot be placed this way, slopapi runs `go list -find` for it, and for a standard-library type it does not know it runs `go env GOROOT` once when `GOROOT` is unset. `-timings` reports how many times the go command ran. A directory under a workspace module that has its own `go.mod` is a nested module and resolves to the version the main module requires.
+
+Build constraints are evaluated for the host's GOOS and GOARCH, or for `GOOS`, `GOARCH` and `CGO_ENABLED` when they are set. A package whose files are all excluded is skipped. A malformed `//go:build` line is an error. Files are selected for parsing by a case-insensitive search for `@router`, `@title`, `@success`, `@failure` and `@response`, so a misspelt key is reported rather than ignored.
+
+## Performance
+
+Measured on two production services with 34 operations and about 60 schemas each, on an Apple-silicon laptop, median of 7 warm runs, with installed binaries:
+
+| Step | Tool | Service A | Service B |
+|---|---|---|---|
+| Spec | swag v1.16.6 `init --parseDependency --parseDepth 1` | 2573 ms | 1191 ms |
+| Spec and HTML | `slopapi gen` | 49 ms | 32 ms |
+| Client | go-swagger v0.33.1 `generate client --with-flatten full` | 4484 ms | 5064 ms |
+| Client | `slopapi client` | 11.6 ms | 11.6 ms |
+
+On the synthetic benchmark corpus (100 routes, 500 schemas), `slopapi gen` takes about 55 ms and `slopapi client` about 25 ms.
+
+`scripts/compare.sh` runs the same comparison on another codebase. It takes the old and new commands for each step in environment variables and uses hyperfine when it is installed.
+
+## Development
+
+```
+go test ./...                                   # all tests
+go test ./internal/cli -update                  # rewrite golden files after an intended change
+go test ./internal/annotfmt -run '^$' -fuzz FuzzFormat -fuzztime 60s
+(cd internal/swagparity && go test ./...)       # byte-for-byte comparison with swag's formatter
+SLOPAPI_PERF=1 go test ./internal/cli -run TestPerformanceCeiling
+go test ./internal/cli -run '^$' -bench .
+```
+
+Most tests drive the CLI in-process against small modules in `testdata/projects`:
+
+- `petstore` covers the supported annotations. Its test generates the document, documentation, and client; compares them with golden files; validates the document against the official OpenAPI 3.1 JSON Schema; checks that the output does not depend on `GOMAXPROCS`; and runs `go test` in the generated module. That module's test serves the real handlers and the generated documentation handler, and calls every operation through the generated client.
+- The petstore module also has a WebDriver test of the page (`TestDocsInBrowser`), which runs when `SLOPAPI_WEBDRIVER` names a WebDriver server; CI runs it with headless Chrome.
+- `errors` has one mistake per diagnostic, and the test compares the full error output with a golden file.
+- `workspace` and `vendored` resolve types through a `go.work` workspace, a `replace` directive, the module cache, and `vendor/`, and assert that the `go list` fallback does not run.
+- `jsonrules` has one type per `encoding/json` rule slopapi follows. Its test runs a program that marshals those types and validates the real output against the generated schemas.
+- `clientedge` covers cookies, array parameter styles, optional zero values, absent optional files, a `default` success response, and a required recursive struct, through the generated client against real handlers.
+- `swagstyle` is written in swag's spelling. Its test runs `migrate swag` and compares with a Swagger 2.0 document that swag generated.
+
+`internal/swagparity` is a separate module so that slopapi does not depend on swag. Its test formats 3000 randomly generated annotation blocks with both tools and requires identical output.

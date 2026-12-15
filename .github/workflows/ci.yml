@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: vet
+        run: go vet ./...
+      - name: gofmt
+        run: test -z "$(gofmt -l $(git ls-files '*.go' | grep -v '^testdata/' | grep -v '/testdata/'))"
+      - name: test
+        run: go test -race ./...
+      - name: browser test
+        run: |
+          "$CHROMEWEBDRIVER/chromedriver" --port=9515 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:9515/status >/dev/null && break; sleep 0.5; done
+          SLOPAPI_WEBDRIVER=http://127.0.0.1:9515 SLOPAPI_WEBDRIVER_BROWSER=chrome go test ./internal/cli -run TestPetstore -count=1 -v
+      - name: swag parity
+        working-directory: internal/swagparity
+        run: go test ./...
+      - name: fuzz smoke
+        run: go test ./internal/annotfmt -run '^$' -fuzz FuzzFormat -fuzztime 30s
+      - name: performance ceilings
+        run: SLOPAPI_PERF=1 go test ./internal/cli -run TestPerformanceCeiling -v
+      - name: benchmarks
+        run: go test ./internal/cli -run '^$' -bench . -benchtime 20x

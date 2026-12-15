@@ -1,0 +1,12 @@
+main.go:34: @summary -> @Summary
+main.go:35: @description -> @Description
+main.go:36: @Produces -> @Produce
+main.go:38: @success -> @Success
+main.go:47: removed @Body (repeats an @Accept)
+main.go:57: @Body -> @Accept
+main.go:76: Enums(...) -> enums(...)
+main.go:77: maxLength(...) -> maxlength(...)
+main.go:78: removed @Security: a later empty @Security discards it in swag
+main.go:87: @Security ... || ... -> one @Security line per alternative
+
+0 difference(s) from swagger.json:

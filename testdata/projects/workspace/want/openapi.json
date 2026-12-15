@@ -1,0 +1,116 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Workspace",
+    "version": "1"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "Get",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/svc.Everything"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "dep.Value": {
+        "type": "object",
+        "description": "Value comes from the module cache.",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "example_com_shared_models.Pet": {
+        "type": "object",
+        "description": "Pet collides by name with example.com/svc/models.Pet.",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "example_com_svc_models.Pet": {
+        "type": "object",
+        "description": "Pet collides by name with example.com/shared/models.Pet.",
+        "properties": {
+          "legs": {
+            "type": "integer"
+          }
+        }
+      },
+      "forked.Value": {
+        "type": "object",
+        "description": "Value comes from the fork.",
+        "properties": {
+          "fromFork": {
+            "type": "boolean"
+          }
+        }
+      },
+      "lib.Thing": {
+        "type": "object",
+        "description": "Thing comes from a dotless module.",
+        "properties": {
+          "corp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "repl.Item": {
+        "type": "object",
+        "description": "Item comes from a replaced module.",
+        "properties": {
+          "sku": {
+            "type": "string"
+          }
+        }
+      },
+      "svc.Everything": {
+        "type": "object",
+        "description": "Everything is the response of Get.",
+        "properties": {
+          "shared": {
+            "$ref": "#/components/schemas/example_com_shared_models.Pet"
+          },
+          "local": {
+            "$ref": "#/components/schemas/example_com_svc_models.Pet"
+          },
+          "item": {
+            "$ref": "#/components/schemas/repl.Item"
+          },
+          "value": {
+            "$ref": "#/components/schemas/dep.Value"
+          },
+          "corp": {
+            "$ref": "#/components/schemas/lib.Thing",
+            "description": "Corp is in a module whose path has no dot."
+          },
+          "fork": {
+            "$ref": "#/components/schemas/forked.Value",
+            "description": "Fork must come from ../forked, not the module cache."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID is a known type under a major version path."
+          }
+        }
+      }
+    }
+  }
+}

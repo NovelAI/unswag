@@ -1,0 +1,709 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "JSON rules",
+    "version": "1"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "Get",
+        "parameters": [
+          {
+            "name": "tags",
+            "in": "query",
+            "description": "Constraints apply to each tag",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ab",
+                  "cd"
+                ],
+                "minLength": 2
+              }
+            }
+          },
+          {
+            "name": "m",
+            "in": "query",
+            "description": "And to each value",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "maximum": 9
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.All"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files": {
+      "post": {
+        "operationId": "Files",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "many": {
+                    "type": "array",
+                    "description": "Files, despite the package's file type",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/forms": {
+      "post": {
+        "operationId": "Forms",
+        "requestBody": {
+          "description": "Nullable enum fields",
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/api.FormIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Resolved through the blank import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/model.Thing"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "api.All": {
+        "type": "object",
+        "description": "All reaches every case.",
+        "properties": {
+          "tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/api.Tree"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "list": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/api.List"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nilSlice": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "nilMap": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bytes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "blob": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentEncoding": "base64"
+          },
+          "deep": {
+            "$ref": "#/components/schemas/api.Deep"
+          },
+          "ambiguous": {
+            "$ref": "#/components/schemas/api.Ambiguous"
+          },
+          "shadow": {
+            "$ref": "#/components/schemas/api.Shadow"
+          },
+          "value": {
+            "$ref": "#/components/schemas/api.PtrText"
+          },
+          "pointer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "PtrText has MarshalText on the pointer receiver only."
+          },
+          "dashes": {
+            "$ref": "#/components/schemas/api.Dashes"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "nullEnum": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "a",
+              "b",
+              null
+            ]
+          },
+          "arrEnum": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          "arrEx": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "default": [
+              3
+            ],
+            "examples": [
+              [
+                1,
+                2
+              ]
+            ]
+          },
+          "elems": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "description": "PtrText has MarshalText on the pointer receiver only."
+            }
+          },
+          "embedded": {
+            "type": "string",
+            "description": "TextEmbed promotes ValText's MarshalText, so it is a string too."
+          },
+          "stamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "strInt": {
+            "type": "string"
+          },
+          "strSlice": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            }
+          },
+          "err": {},
+          "bigV": {
+            "type": "object"
+          },
+          "bigP": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "addr": {
+            "type": "string",
+            "description": "IPish is a byte slice with MarshalText: a nil value encodes as \"\", not null."
+          },
+          "u32": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "u64": {
+            "type": "integer",
+            "format": "uint64"
+          },
+          "big": {
+            "$ref": "#/components/schemas/api.BigEnum"
+          },
+          "myTime": {
+            "type": "object"
+          },
+          "derivedText": {
+            "type": "object",
+            "properties": {
+              "V": {
+                "type": "string"
+              }
+            }
+          },
+          "both": {
+            "$ref": "#/components/schemas/api.Both"
+          },
+          "twoLevels": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "aliasEmbed": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ptrEmbed": {
+            "$ref": "#/components/schemas/api.PtrEmbed"
+          },
+          "twoMarshalers": {
+            "$ref": "#/components/schemas/api.TwoMarshalers"
+          },
+          "definedEmbed": {
+            "$ref": "#/components/schemas/api.DefinedEmbed"
+          },
+          "myBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentEncoding": "base64"
+          },
+          "strTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "diamond": {
+            "$ref": "#/components/schemas/api.Diamond"
+          },
+          "textOverJSON": {
+            "$ref": "#/components/schemas/api.Both"
+          },
+          "ptrShadow": {
+            "$ref": "#/components/schemas/api.PtrShadow"
+          },
+          "textBytes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "description": "TextByte has kind uint8 and MarshalText: a slice of it is an array of\nstrings, not base64."
+            }
+          },
+          "plainBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentEncoding": "base64"
+          },
+          "arrPtr": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "description": "PtrText has MarshalText on the pointer receiver only."
+            }
+          },
+          "level": {
+            "$ref": "#/components/schemas/api.Level"
+          },
+          "coded": {
+            "description": "Coded is an integer that encodes itself as a string."
+          },
+          "bigDefault": {
+            "type": "integer",
+            "format": "uint64",
+            "default": 9223372036854775808
+          },
+          "quoted": {
+            "type": "string",
+            "enum": [
+              "a b",
+              "c"
+            ]
+          },
+          "a&b": {
+            "type": "string"
+          },
+          "num": {
+            "description": "NumJSON writes a number itself, so \",string\" does not quote it."
+          },
+          "numP": {
+            "description": "NumJSON writes a number itself, so \",string\" does not quote it."
+          },
+          "ptrNum": {
+            "type": "string"
+          },
+          "ptrNumP": {
+            "description": "PtrNum has a pointer-receiver MarshalJSON: \",string\" quotes a value of it,\nand the method writes a pointer to it."
+          },
+          "seven": {
+            "type": "string",
+            "description": "Seven has kind uint8; its MarshalText is declared through an alias."
+          },
+          "sevens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "description": "Seven has kind uint8; its MarshalText is declared through an alias."
+            }
+          },
+          "sevenAlias": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "description": "Seven has kind uint8; its MarshalText is declared through an alias."
+            }
+          },
+          "f": {
+            "type": "integer"
+          },
+          "bound": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y"
+            ]
+          },
+          "shadowed": {
+            "$ref": "#/components/schemas/shadow.Holder"
+          },
+          "aliasBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentEncoding": "base64"
+          },
+          "ptrSlice": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
+      "api.Ambiguous": {
+        "type": "object",
+        "description": "Ambiguous drops y, as encoding/json does."
+      },
+      "api.BigEnum": {
+        "type": "integer",
+        "format": "uint64",
+        "description": "BigEnum has a constant above MaxInt64.",
+        "enum": [
+          1,
+          9223372036854775808
+        ],
+        "x-enum-varnames": [
+          "BigOne",
+          "BigHigh"
+        ]
+      },
+      "api.Both": {
+        "type": "object",
+        "description": "Both has MarshalJSON and MarshalText; encoding/json uses MarshalJSON.",
+        "properties": {
+          "x": {
+            "type": "integer"
+          }
+        }
+      },
+      "api.Dashes": {
+        "type": "object",
+        "description": "Dashes uses the \"-,\" form, which names a field \"-\".",
+        "properties": {
+          "-": {
+            "type": "string"
+          }
+        }
+      },
+      "api.Deep": {
+        "type": "object",
+        "description": "Deep promotes x from B (depth 1), not from Inner (depth 2).",
+        "properties": {
+          "x": {
+            "type": "integer"
+          }
+        }
+      },
+      "api.DefinedEmbed": {
+        "type": "object",
+        "description": "DefinedEmbed embeds Base2.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "api.Diamond": {
+        "type": "object",
+        "description": "Diamond reaches ValText's MarshalText by two paths at one depth, so the\nmethod is ambiguous and not promoted. V is kept: encoding/json explores\nMid once and duplicates only Mid's own fields.",
+        "properties": {
+          "V": {
+            "type": "string"
+          },
+          "z": {
+            "type": "integer"
+          }
+        }
+      },
+      "api.FormIn": {
+        "type": "object",
+        "description": "FormIn is a form body with nullable enum fields.",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/api.FormLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "levels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/api.FormLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "api.FormLevel": {
+        "type": "string",
+        "description": "Level is a form field type.",
+        "enum": [
+          "low",
+          "high"
+        ],
+        "x-enum-varnames": [
+          "FormLow",
+          "FormHigh"
+        ]
+      },
+      "api.Level": {
+        "type": "string",
+        "description": "Level has a constant declared through an alias.",
+        "enum": [
+          "low",
+          "high"
+        ],
+        "x-enum-varnames": [
+          "LevelLow",
+          "LevelHigh"
+        ]
+      },
+      "api.List": {
+        "type": "array",
+        "description": "List is a recursive slice.",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/api.List"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "api.PtrEmbed": {
+        "type": "object",
+        "description": "PtrEmbed embeds PtrText by value; its pointer-receiver MarshalText is not\nin the value's method set, so PtrText's fields are promoted.",
+        "properties": {
+          "A": {
+            "type": "string"
+          }
+        }
+      },
+      "api.PtrShadow": {
+        "type": "object",
+        "description": "PtrShadow's pointer-receiver MarshalText hides ValText's, so a value of\nit has no MarshalText and encodes its fields.",
+        "properties": {
+          "V": {
+            "type": "string"
+          }
+        }
+      },
+      "api.PtrText": {
+        "type": "object",
+        "description": "PtrText has MarshalText on the pointer receiver only.",
+        "properties": {
+          "A": {
+            "type": "string"
+          }
+        }
+      },
+      "api.Shadow": {
+        "type": "object",
+        "description": "Shadow's own id (a string, not required) hides Base's.",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "api.Tree": {
+        "type": "object",
+        "description": "Tree is a recursive map, a component with a $ref to itself.",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/api.Tree"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "api.TwoMarshalers": {
+        "type": "object",
+        "description": "TwoMarshalers gets the fields of both.",
+        "properties": {
+          "a": {
+            "type": "integer"
+          },
+          "b": {
+            "type": "integer"
+          }
+        }
+      },
+      "model.Thing": {
+        "type": "object",
+        "description": "Thing is the v2 thing.",
+        "properties": {
+          "v2": {
+            "type": "string"
+          }
+        }
+      },
+      "shadow.Holder": {
+        "type": "object",
+        "description": "Holder uses the package's byte and int.",
+        "properties": {
+          "b": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "n": {
+            "$ref": "#/components/schemas/shadow.int"
+          }
+        }
+      },
+      "shadow.int": {
+        "type": "object",
+        "description": "int is a struct here, so \",string\" does not apply.",
+        "properties": {
+          "b": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

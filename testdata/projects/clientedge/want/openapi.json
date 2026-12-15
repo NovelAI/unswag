@@ -1,0 +1,436 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Client edge cases",
+    "version": "1"
+  },
+  "paths": {
+    "/any": {
+      "get": {
+        "operationId": "GetAny",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/either": {
+      "post": {
+        "operationId": "PostEither",
+        "requestBody": {
+          "description": "Sent as JSON, which the client prefers",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/api.Echo"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/api.Echo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/file": {
+      "get": {
+        "operationId": "GetFile",
+        "responses": {
+          "default": {
+            "description": "The bytes, with any 2xx status",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{ids}": {
+      "get": {
+        "operationId": "GetItems",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "path",
+            "description": "IDs",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "X-Tags",
+            "in": "header",
+            "description": "Tags",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "pref",
+            "in": "cookie",
+            "description": "Preference",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blob",
+            "in": "query",
+            "description": "Blob",
+            "schema": {
+              "type": "string",
+              "contentEncoding": "base64"
+            }
+          },
+          {
+            "name": "csv",
+            "in": "query",
+            "description": "Comma-separated",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": false
+          },
+          {
+            "name": "X-When",
+            "in": "header",
+            "description": "Times",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/later": {
+      "get": {
+        "operationId": "GetLater",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Accepted, with no body"
+          }
+        }
+      }
+    },
+    "/list": {
+      "get": {
+        "operationId": "GetList",
+        "responses": {
+          "default": {
+            "description": "A two-node list, with any 2xx status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Node"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mixed": {
+      "get": {
+        "operationId": "GetMixed",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "query",
+            "description": "Answer with a node",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "A node, with any other 2xx status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Node"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings": {
+      "put": {
+        "operationId": "PutSettings",
+        "requestBody": {
+          "description": "Settings",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/api.Settings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "operationId": "GetStatus",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "Status to answer with",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Every response is an error description",
+            "x-slopapi-failure": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/text": {
+      "get": {
+        "operationId": "GetText",
+        "parameters": [
+          {
+            "name": "fail",
+            "in": "query",
+            "description": "Answer with an error",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A JSON error, even on a text endpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/upload": {
+      "post": {
+        "operationId": "Upload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "description": "Note"
+                  },
+                  "file": {
+                    "type": "string",
+                    "contentMediaType": "application/octet-stream",
+                    "description": "Optional file"
+                  },
+                  "blob": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "description": "Base64 text, not a file"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "description": "One comma-separated field",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              },
+              "encoding": {
+                "tags": {
+                  "style": "form",
+                  "explode": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/api.Echo"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "api.Echo": {
+        "type": "object",
+        "description": "Echo reports what the server received.",
+        "properties": {
+          "values": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
+      "api.Node": {
+        "type": "object",
+        "description": "Node is a linked list. Next is required, so the client breaks the cycle\nof struct values with a pointer.",
+        "properties": {
+          "value": {
+            "type": "integer"
+          },
+          "next": {
+            "$ref": "#/components/schemas/api.Node"
+          }
+        },
+        "required": [
+          "value",
+          "next"
+        ]
+      },
+      "api.Settings": {
+        "type": "object",
+        "description": "Settings has optional fields whose zero values must reach the server.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "limit": {
+            "type": "integer",
+            "default": 10
+          }
+        }
+      }
+    }
+  }
+}

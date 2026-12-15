@@ -1,0 +1,3 @@
+go test fuzz v1
+string("@PArAm 0000000000000000000000000\n A\n@0")
+bool(true)

@@ -1,0 +1,81 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"time"
+
+	"github.com/novelai/slopapi/internal/gen"
+	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/slopapi/internal/render"
+)
+
+func runGen(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("gen", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("d", ".", "module `directory` to scan for annotations")
+	out := fs.String("o", "docs", "output `directory`")
+	pkg := fs.String("package", "", "package name of the generated docs.go (default: base name of -o)")
+	specOnly := fs.Bool("spec-only", false, "write only openapi.json")
+	var exclude, more listFlag
+	fs.Var(&more, "dirs", "comma-separated `directories` to scan besides -d, such as a shared handlers package when -d is one service's directory")
+	fs.Var(&exclude, "exclude-tags", "comma-separated `tags`; operations with any of them are left out")
+	timings := fs.Bool("timings", false, "print per-phase timings to stderr")
+	cpuprofile := fs.String("cpuprofile", "", "write a CPU profile to `file`")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("gen: unexpected arguments %v", fs.Args())
+	}
+	stop, err := startProfile(*cpuprofile)
+	if err != nil {
+		return err
+	}
+	defer stop()
+
+	t := newTimer(stderr, *timings)
+	res, err := gen.Generate(gen.Config{Dir: *dir, Dirs: more, ExcludeTags: exclude, Timing: t.phase})
+	if err != nil {
+		return err
+	}
+	if res.Operations == 0 {
+		fmt.Fprintf(stderr, "slopapi: warning: no operations found under %s (use -dirs for handlers outside it)\n", *dir)
+	}
+	t0 := time.Now()
+	spec, err := oas.Encode(res.Doc)
+	if err != nil {
+		return err
+	}
+	files := map[string][]byte{"openapi.json": spec}
+	t.phase("encode", time.Since(t0))
+	if !*specOnly {
+		t0 = time.Now()
+		name, err := pkgName(*pkg, *out)
+		if err != nil {
+			return err
+		}
+		docs, err := render.Render(res.Doc, name)
+		if err != nil {
+			return err
+		}
+		for k, v := range docs {
+			files[k] = v
+		}
+		t.phase("render", time.Since(t0))
+	}
+	t0 = time.Now()
+	for _, n := range oas.SortedKeys(files) {
+		if err := writeIfChanged(filepath.Join(*out, n), files[n]); err != nil {
+			return err
+		}
+	}
+	t.phase("write", time.Since(t0))
+	if *timings && res.GoCommands > 0 {
+		fmt.Fprintf(stderr, "go command run %d time(s) (go list fallback or go env GOROOT)\n", res.GoCommands)
+	}
+	t.total()
+	return nil
+}

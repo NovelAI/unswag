@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="slopapi">
+<title>Petstore API 1.2.0</title>
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="application/openapi+json" href="openapi.json" title="OpenAPI 3.1 document">
+<script>document.documentElement.classList.add("js")</script>
+<script src="app.js" defer onerror="document.documentElement.classList.remove('js')"></script>
+</head>
+<body>
+<header class="topbar">
+<div class="brand"><a href="#top">Petstore API</a> <span class="badge">1.2.0</span> <span class="badge oas">OAS 3.1</span> <a class="spec-link" href="openapi.json">openapi.json</a></div>
+<div class="controls" hidden>
+<input id="filter" type="search" placeholder="Filter (press /)" aria-label="Filter operations">
+<label class="base">Base URL <input id="base-url" type="url" spellcheck="false"></label>
+<button type="button" id="expand-all">Expand all</button>
+<button type="button" id="collapse-all">Collapse all</button>
+<button type="button" id="authorize" class="authorize"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg> Authorize</button>
+</div>
+</header>
+<main id="top">
+<section class="info">
+<div class="desc">
+<p>A pet store used to test slopapi.</p>
+<p>It uses every annotation slopapi supports.</p>
+</div>
+<p class="meta">Servers: <code>/</code> Contact: API Support License: MIT</p>
+<dl class="auth-schemes">
+<dt id="auth-ApiKeyAuth">ApiKeyAuth</dt><dd>API key in header <code>Authorization</code>. Send <code>Bearer &lt;token&gt;</code> from POST /login.</dd>
+</dl>
+</section>
+<section class="tag" id="tag-pets">
+<h2 class="tag-head"><a href="#tag-pets">pets</a> <small>Pets in the store.</small></h2>
+<article class="op m-get" id="op-ListPets" data-path="/pets" data-method="get" data-pointer="#/paths/~1pets/get">
+<h3 class="op-head"><span class="method">GET</span><code class="path">/pets</code><span class="summary">List pets</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p>Lists pets, optionally filtered.</p>
+<p>Results are sorted by ID.</p>
+<p class="meta">operationId <code>ListPets</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>species</code></td><td class="in">query</td><td class="type"><a class="ref" href="#schema-models.Species">models.Species</a></td><td>Only pets of this species</td></tr>
+<tr data-param="1"><td class="pname"><code>tag</code></td><td class="in">query</td><td class="type">string[]</td><td>Only pets with all of these tags <span class="constraints">repeated: tag=a&amp;tag=b</span></td></tr>
+<tr data-param="2"><td class="pname"><code>limit</code></td><td class="in">query</td><td class="type">integer</td><td>Page size<span class="constraints">default <code>20</code> · min 1 · max 100</span></td></tr>
+<tr data-param="3"><td class="pname"><code>X-Request-ID</code></td><td class="in">header</td><td class="type">string</td><td>Echoed back in X-Request-ID</td></tr>
+</tbody>
+</table>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>OK</p>
+<p class="headers">Headers: <code>X-Request-ID</code> string (The request ID)</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.PetList">models.PetList</a></p>
+<div class="schema" data-schema="#/paths/~1pets/get/responses/200/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">401</td><td>
+<p>Unauthorized</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets/get/responses/401/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-post" id="op-CreatePet" data-path="/pets" data-method="post" data-pointer="#/paths/~1pets/post">
+<h3 class="op-head"><span class="method">POST</span><code class="path">/pets</code><span class="summary">Add a pet</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>CreatePet</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Request body<span class="req" title="required">*</span></h4>
+<p>The pet</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.NewPet">models.NewPet</a></p>
+<div class="schema" data-schema="#/paths/~1pets/post/requestBody/content/application~1json/schema"></div>
+</div>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">201</td><td>
+<p>Created</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.Pet">models.Pet</a></p>
+<div class="schema" data-schema="#/paths/~1pets/post/responses/201/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">400</td><td>
+<p>Bad Request</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets/post/responses/400/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">401</td><td>
+<p>Unauthorized</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets/post/responses/401/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-get" id="op-GetPet" data-path="/pets/{id}" data-method="get" data-pointer="#/paths/~1pets~1{id}/get">
+<h3 class="op-head"><span class="method">GET</span><code class="path">/pets/{id}</code><span class="summary">Get a pet</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>GetPet</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>OK</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.Pet">models.Pet</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/get/responses/200/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">400</td><td>
+<p>Bad Request</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/get/responses/400/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">401</td><td>
+<p>Unauthorized</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/get/responses/401/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">404</td><td>
+<p>Not Found</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/get/responses/404/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-put" id="op-ReplacePet" data-path="/pets/{id}" data-method="put" data-pointer="#/paths/~1pets~1{id}/put">
+<h3 class="op-head"><span class="method">PUT</span><code class="path">/pets/{id}</code><span class="summary">Replace a pet</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>ReplacePet</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Request body<span class="req" title="required">*</span></h4>
+<p>The new pet data</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.NewPet">models.NewPet</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/put/requestBody/content/application~1json/schema"></div>
+</div>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>The pet existed</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-api.UpdateResult">api.UpdateResult</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/put/responses/200/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s2xx">201</td><td>
+<p>The pet was created</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.Pet">models.Pet</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/put/responses/201/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">401</td><td>
+<p>Unauthorized</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/put/responses/401/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-delete" id="op-removePet" data-path="/pets/{id}" data-method="delete" data-pointer="#/paths/~1pets~1{id}/delete">
+<h3 class="op-head"><span class="method">DELETE</span><code class="path">/pets/{id}</code><span class="summary">Remove a pet</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>removePet</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">204</td><td>
+<p>No Content</p>
+</td></tr>
+<tr><td class="code s4xx">404</td><td>
+<p>Not Found</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}/delete/responses/404/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-get" id="op-GetCard" data-path="/pets/{id}/card" data-method="get" data-pointer="#/paths/~1pets~1{id}~1card/get">
+<h3 class="op-head"><span class="method">GET</span><code class="path">/pets/{id}/card</code><span class="summary">Get a pet&#39;s card</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p>Send <code>Accept: application/json</code> for JSON; the default is a zip file.</p>
+<p class="meta">operationId <code>GetCard</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>A zip file with card.txt
+The card as JSON</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-models.PetCard">models.PetCard</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1card/get/responses/200/content/application~1json/schema"></div>
+</div>
+<div class="media"><p class="media-type"><code>application/zip</code> binary</p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1card/get/responses/200/content/application~1zip/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-get deprecated" id="op-GetPhoto" data-path="/pets/{id}/photo" data-method="get" data-pointer="#/paths/~1pets~1{id}~1photo/get">
+<h3 class="op-head"><span class="method">GET</span><code class="path">/pets/{id}/photo</code><span class="summary">Download a photo</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>GetPhoto</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a> · <strong>deprecated</strong></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>The photo followed by its caption</p>
+<div class="media"><p class="media-type"><code>image/png</code> binary</p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1photo/get/responses/200/content/image~1png/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">404</td><td>
+<p>Not Found</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1photo/get/responses/404/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+<article class="op m-put" id="op-UploadPhoto" data-path="/pets/{id}/photo" data-method="put" data-pointer="#/paths/~1pets~1{id}~1photo/put">
+<h3 class="op-head"><span class="method">PUT</span><code class="path">/pets/{id}/photo</code><span class="summary">Upload a photo</span><span class="needs-auth" title="Requires ApiKeyAuth"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg></span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>UploadPhoto</code> · auth <a href="#auth-ApiKeyAuth">ApiKeyAuth</a></p>
+<h4>Parameters</h4>
+<table class="params">
+<thead><tr><th>Name</th><th>In</th><th>Type</th><th>Description</th></tr></thead>
+<tbody>
+<tr data-param="0"><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="in">path</td><td class="type">integer(int64)</td><td>Pet ID</td></tr>
+</tbody>
+</table>
+<h4>Request body<span class="req" title="required">*</span></h4>
+<div class="media"><p class="media-type"><code>multipart/form-data</code> object</p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1photo/put/requestBody/content/multipart~1form-data/schema">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>photo</code><span class="req" title="required">*</span></td><td class="type">binary</td><td>PNG image</td></tr>
+<tr><td class="pname"><code>caption</code></td><td class="type">string</td><td>Caption</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">204</td><td>
+<p>Stored</p>
+</td></tr>
+<tr><td class="code s4xx">400</td><td>
+<p>Bad Request</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1pets~1{id}~1photo/put/responses/400/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+</section>
+<section class="tag" id="tag-auth">
+<h2 class="tag-head"><a href="#tag-auth">auth</a></h2>
+<article class="op m-post" id="op-Login" data-path="/login" data-method="post" data-pointer="#/paths/~1login/post">
+<h3 class="op-head"><span class="method">POST</span><code class="path">/login</code><span class="summary">Log in</span></h3>
+<div class="op-body">
+<p class="meta">operationId <code>Login</code></p>
+<h4>Request body<span class="req" title="required">*</span></h4>
+<div class="media"><p class="media-type"><code>application/x-www-form-urlencoded</code> object</p>
+<div class="schema" data-schema="#/paths/~1login/post/requestBody/content/application~1x-www-form-urlencoded/schema">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>username</code><span class="req" title="required">*</span></td><td class="type">string</td><td>User name</td></tr>
+<tr><td class="pname"><code>password</code><span class="req" title="required">*</span></td><td class="type">string</td><td>Password</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<h4>Responses</h4>
+<table class="responses">
+<thead><tr><th>Code</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td class="code s2xx">200</td><td>
+<p>OK</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-api.LoginResponse">api.LoginResponse</a></p>
+<div class="schema" data-schema="#/paths/~1login/post/responses/200/content/application~1json/schema"></div>
+</div>
+</td></tr>
+<tr><td class="code s4xx">401</td><td>
+<p>Wrong password</p>
+<div class="media"><p class="media-type"><code>application/json</code> <a class="ref" href="#schema-apierr.Error">apierr.Error</a></p>
+<div class="schema" data-schema="#/paths/~1login/post/responses/401/content/application~1json/schema"></div>
+</div>
+</td></tr>
+</tbody>
+</table>
+<div class="try"></div>
+</div>
+</article>
+</section>
+<section class="tag schemas" id="schemas">
+<h2 class="tag-head"><a href="#schemas">Schemas</a></h2>
+<article class="model" id="schema-api.LoginResponse">
+<h3 class="op-head"><span class="name">api.LoginResponse</span><span class="summary">LoginResponse holds a bearer token.</span></h3>
+<div class="op-body">
+<p>LoginResponse holds a bearer token.</p>
+<div class="schema" data-schema="#/components/schemas/api.LoginResponse">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>token</code><span class="req" title="required">*</span></td><td class="type">string</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-api.UpdateResult">
+<h3 class="op-head"><span class="name">api.UpdateResult</span><span class="summary">UpdateResult reports what ReplacePet changed.</span></h3>
+<div class="op-body">
+<p>UpdateResult reports what ReplacePet changed.</p>
+<div class="schema" data-schema="#/components/schemas/api.UpdateResult">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>changed</code><span class="req" title="required">*</span></td><td class="type">string[] | null</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-apierr.Error">
+<h3 class="op-head"><span class="name">apierr.Error</span><span class="summary">Error is the body of every error response.</span></h3>
+<div class="op-body">
+<p>Error is the body of every error response.</p>
+<div class="schema" data-schema="#/components/schemas/apierr.Error">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>code</code><span class="req" title="required">*</span></td><td class="type">string</td><td>Machine-readable error code.<span class="constraints">example <code>&#34;not_found&#34;</code></span></td></tr>
+<tr><td class="pname"><code>message</code><span class="req" title="required">*</span></td><td class="type">string</td><td>Human-readable message.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.NewPet">
+<h3 class="op-head"><span class="name">models.NewPet</span><span class="summary">NewPet is the body for creating or replacing a pet.</span></h3>
+<div class="op-body">
+<p>NewPet is the body for creating or replacing a pet.</p>
+<div class="schema" data-schema="#/components/schemas/models.NewPet">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>name</code><span class="req" title="required">*</span></td><td class="type">string</td><td></td></tr>
+<tr><td class="pname"><code>species</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Species">models.Species</a></td><td></td></tr>
+<tr><td class="pname"><code>tags</code></td><td class="type">string[]</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.Owner">
+<h3 class="op-head"><span class="name">models.Owner</span><span class="summary">Owner adopted a pet.</span></h3>
+<div class="op-body">
+<p>Owner adopted a pet.</p>
+<div class="schema" data-schema="#/components/schemas/models.Owner">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>name</code><span class="req" title="required">*</span></td><td class="type">string</td><td></td></tr>
+<tr><td class="pname"><code>email</code><span class="req" title="required">*</span></td><td class="type">string(email)</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.Pet">
+<h3 class="op-head"><span class="name">models.Pet</span><span class="summary">Pet is a pet in the store.</span></h3>
+<div class="op-body">
+<p>Pet is a pet in the store.</p>
+<div class="schema" data-schema="#/components/schemas/models.Pet">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>id</code><span class="req" title="required">*</span></td><td class="type">integer(int64)</td><td></td></tr>
+<tr><td class="pname"><code>createdAt</code><span class="req" title="required">*</span></td><td class="type">string(date-time)</td><td>When the object was created.</td></tr>
+<tr><td class="pname"><code>name</code><span class="req" title="required">*</span></td><td class="type">string</td><td><span class="constraints">example <code>&#34;Rex&#34;</code> · min length 1 · max length 64</span></td></tr>
+<tr><td class="pname"><code>species</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Species">models.Species</a></td><td></td></tr>
+<tr><td class="pname"><code>status</code></td><td class="type"><a class="ref" href="#schema-models.Status">models.Status</a></td><td></td></tr>
+<tr><td class="pname"><code>tags</code></td><td class="type">string[]</td><td><span class="constraints">max items 10</span></td></tr>
+<tr><td class="pname"><code>owner</code></td><td class="type"><a class="ref" href="#schema-models.Owner">models.Owner</a> | null</td><td>Owner is null until the pet is adopted.</td></tr>
+<tr><td class="pname"><code>nickname</code></td><td class="type">string | null</td><td></td></tr>
+<tr><td class="pname"><code>weight</code></td><td class="type">number</td><td><span class="constraints">min 0</span></td></tr>
+<tr><td class="pname"><code>attributes</code></td><td class="type">map[string]string</td><td></td></tr>
+<tr><td class="pname"><code>parent</code></td><td class="type"><a class="ref" href="#schema-models.Pet">models.Pet</a></td><td>The pet&#39;s mother or father, if known.</td></tr>
+<tr><td class="pname"><code>chip</code></td><td class="type">string</td><td>ChipID is a microchip number, sent as hex text.</td></tr>
+<tr><td class="pname"><code>score</code></td><td class="type">string</td><td></td></tr>
+<tr><td class="pname"><code>born</code></td><td class="type">string(date)</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.PetCard">
+<h3 class="op-head"><span class="name">models.PetCard</span><span class="summary">PetCard is the JSON form of a pet&#39;s card.</span></h3>
+<div class="op-body">
+<p>PetCard is the JSON form of a pet&#39;s card.</p>
+<div class="schema" data-schema="#/components/schemas/models.PetCard">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>title</code><span class="req" title="required">*</span></td><td class="type">string</td><td></td></tr>
+<tr><td class="pname"><code>lines</code></td><td class="type">string[] | null</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.PetList">
+<h3 class="op-head"><span class="name">models.PetList</span><span class="summary">PetList is a page of pets.</span></h3>
+<div class="op-body">
+<p>PetList is a page of pets.</p>
+<div class="schema" data-schema="#/components/schemas/models.PetList">
+<table class="props">
+<tbody>
+<tr><td class="pname"><code>items</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Pet">models.Pet</a>[] | null</td><td></td></tr>
+<tr><td class="pname"><code>total</code><span class="req" title="required">*</span></td><td class="type">integer</td><td></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.Species">
+<h3 class="op-head"><span class="name">models.Species</span><span class="summary">Species is the kind of animal.</span></h3>
+<div class="op-body">
+<p>Species is the kind of animal.</p>
+<div class="schema" data-schema="#/components/schemas/models.Species">
+<p>Type: string <span class="constraints">one of <code>&#34;dog&#34;</code> <code>&#34;cat&#34;</code> <code>&#34;bird&#34;</code></span></p>
+</div>
+</div>
+</article>
+<article class="model" id="schema-models.Status">
+<h3 class="op-head"><span class="name">models.Status</span><span class="summary">Status is the adoption status.</span></h3>
+<div class="op-body">
+<p>Status is the adoption status.</p>
+<div class="schema" data-schema="#/components/schemas/models.Status">
+<p>Type: integer <span class="constraints">one of <code>1</code> <code>2</code> <code>3</code></span></p>
+</div>
+</div>
+</article>
+</section>
+</main>
+</body>
+</html>

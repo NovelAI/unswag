@@ -1,0 +1,8 @@
+go 1.27
+
+use (
+	./shared
+	./svc
+)
+
+replace example.com/repl => ./replaced

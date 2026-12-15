@@ -119,8 +119,8 @@ test("map query parameters explode, csv arrays join, and auth prefers what a pag
 });
 
 test("curl sends form text with --form-string, so a leading @ is not a file", () => {
-  const cmd = lib.curl({ method: "POST", url: "http://h/u", headers: {} }, [["note", "@luna"], ["file", {}]]);
-  assert.equal(cmd, `curl -X POST 'http://h/u' --form-string 'note=@luna' -F 'file=@file'`);
+  const cmd = lib.curl({ method: "POST", url: "http://h/u", headers: {} }, [["note", "@user"], ["file", {}]]);
+  assert.equal(cmd, `curl -X POST 'http://h/u' --form-string 'note=@user' -F 'file=@file'`);
 });
 
 test("a cookie array is one cookie per element, as the Go client sends it", () => {

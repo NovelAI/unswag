@@ -16,11 +16,11 @@ Measured on two production services with 34 operations and about 60 schemas each
 | Step | Tool | Service A | Service B |
 |---|---|---|---|
 | Spec | swag v1.16.6 `init --parseDependency --parseDepth 1` | 2573 ms | 1191 ms |
-| Spec and HTML | `unswag gen` | 49 ms | 32 ms |
+| Spec | `unswag gen` | 36 ms | 15 ms |
 | Client | go-swagger v0.33.1 `generate client --with-flatten full` | 4484 ms | 5064 ms |
-| Client | `unswag client` | 11.6 ms | 11.6 ms |
+| Client | `unswag client` | 10.1 ms | 9.9 ms |
 
-On the synthetic benchmark corpus (100 routes, 500 schemas), `unswag gen` takes about 55 ms and `unswag client` about 25 ms.
+On the synthetic benchmark corpus (100 routes, 500 schemas), `unswag gen` takes about 20 ms and `unswag client` about 25 ms.
 
 `scripts/compare.sh` runs the same comparison on another codebase. It takes the old and new commands for each step in environment variables and uses hyperfine when it is installed.
 

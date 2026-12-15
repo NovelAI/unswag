@@ -50,7 +50,7 @@ func BenchmarkClient(b *testing.B) {
 }
 
 // TestPerformanceCeiling fails when the median of five runs exceeds a fixed
-// ceiling: 300ms for gen and 150ms for client, against about 55ms and 25ms
+// ceiling: 300ms for gen and 150ms for client, against about 20ms and 25ms
 // on a laptop and seconds for swag and go-swagger. Set UNSWAG_PERF=1 to run.
 func TestPerformanceCeiling(t *testing.T) {
 	if os.Getenv("UNSWAG_PERF") == "" {

@@ -40,7 +40,8 @@
                 "$ref": "#/components/schemas/api.Echo"
               }
             }
-          }
+          },
+          "x-codegen-request-body-name": "body"
         },
         "responses": {
           "200": {
@@ -239,7 +240,8 @@
                 "$ref": "#/components/schemas/api.Settings"
               }
             }
-          }
+          },
+          "x-codegen-request-body-name": "settings"
         },
         "responses": {
           "200": {

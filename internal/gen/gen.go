@@ -435,7 +435,7 @@ func buildOperation(b *schema.Builder, e opEntry, g *annot.General) (*oas.Operat
 		Responses:   map[string]*oas.Response{},
 	}
 	if o.OperationID == "" {
-		o.OperationID = op.Func
+		o.OperationID, o.DefaultID = op.Func, true
 	}
 	accept := op.Accept
 	if len(accept) == 0 {
@@ -499,7 +499,7 @@ func buildOperation(b *schema.Builder, e opEntry, g *annot.General) (*oas.Operat
 				bad(p.Pos, "@Param %s: a form body must be a struct whose fields are scalars, files, or arrays of them", p.Name)
 				continue
 			}
-			o.RequestBody = &oas.RequestBody{Description: p.Desc, Required: p.Required, Content: map[string]*oas.MediaType{}}
+			o.RequestBody = &oas.RequestBody{Description: p.Desc, Required: p.Required, Content: map[string]*oas.MediaType{}, Name: p.Name}
 			for _, m := range accept {
 				o.RequestBody.Content[m] = &oas.MediaType{Schema: s}
 			}

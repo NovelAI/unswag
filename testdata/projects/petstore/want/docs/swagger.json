@@ -1,0 +1,708 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Petstore API",
+    "description": "A pet store used to test slopapi.\n\nIt uses every annotation slopapi supports.",
+    "contact": {
+      "name": "API Support"
+    },
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.2.0"
+  },
+  "basePath": "/",
+  "paths": {
+    "/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in",
+        "consumes": [
+          "application/x-www-form-urlencoded"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "formData",
+            "description": "User name",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "password",
+            "in": "formData",
+            "description": "Password",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/api.LoginResponse"
+            }
+          },
+          "401": {
+            "description": "Wrong password",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        }
+      }
+    },
+    "/pets": {
+      "get": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "List pets",
+        "description": "Lists pets, optionally filtered.\n\nResults are sorted by ID.",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "species",
+            "in": "query",
+            "description": "Only pets of this species",
+            "type": "string",
+            "enum": [
+              "dog",
+              "cat",
+              "bird"
+            ],
+            "x-enum-varnames": [
+              "SpeciesDog",
+              "SpeciesCat",
+              "SpeciesBird"
+            ]
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Only pets with all of these tags",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "collectionFormat": "multi"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size",
+            "type": "integer",
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1
+          },
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Echoed back in X-Request-ID",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/models.PetList"
+            },
+            "headers": {
+              "X-Request-ID": {
+                "description": "The request ID",
+                "type": "string"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Add a pet",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "pet",
+            "in": "body",
+            "description": "The pet",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/models.NewPet"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "schema": {
+              "$ref": "#/definitions/models.Pet"
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pets/{id}": {
+      "delete": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Remove a pet",
+        "operationId": "removePet",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Get a pet",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/models.Pet"
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Replace a pet",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          },
+          {
+            "name": "pet",
+            "in": "body",
+            "description": "The new pet data",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/models.NewPet"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pet existed",
+            "schema": {
+              "$ref": "#/definitions/api.UpdateResult"
+            }
+          },
+          "201": {
+            "description": "The pet was created",
+            "schema": {
+              "$ref": "#/definitions/models.Pet"
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pets/{id}/card": {
+      "get": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Get a pet's card",
+        "description": "Send `Accept: application/json` for JSON; the default is a zip file.",
+        "produces": [
+          "application/json",
+          "application/zip"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A zip file with card.txt\nThe card as JSON",
+            "schema": {
+              "$ref": "#/definitions/models.PetCard"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pets/{id}/photo": {
+      "get": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Download a photo",
+        "produces": [
+          "application/json",
+          "image/png"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo followed by its caption",
+            "schema": {
+              "type": "file"
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "deprecated": true,
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "pets"
+        ],
+        "summary": "Upload a photo",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet ID",
+            "required": true,
+            "type": "integer",
+            "format": "int64"
+          },
+          {
+            "name": "photo",
+            "in": "formData",
+            "description": "PNG image",
+            "required": true,
+            "type": "file"
+          },
+          {
+            "name": "caption",
+            "in": "formData",
+            "description": "Caption",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stored"
+          },
+          "400": {
+            "description": "Bad Request",
+            "schema": {
+              "$ref": "#/definitions/apierr.Error"
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "api.LoginResponse": {
+      "type": "object",
+      "description": "LoginResponse holds a bearer token.",
+      "properties": {
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
+      ]
+    },
+    "api.UpdateResult": {
+      "type": "object",
+      "description": "UpdateResult reports what ReplacePet changed.",
+      "properties": {
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-nullable": true
+        }
+      },
+      "required": [
+        "changed"
+      ]
+    },
+    "apierr.Error": {
+      "type": "object",
+      "description": "Error is the body of every error response.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Machine-readable error code.",
+          "example": "not_found"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable message."
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "models.NewPet": {
+      "type": "object",
+      "description": "NewPet is the body for creating or replacing a pet.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "species": {
+          "$ref": "#/definitions/models.Species"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "species"
+      ]
+    },
+    "models.Owner": {
+      "type": "object",
+      "description": "Owner adopted a pet.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        }
+      },
+      "required": [
+        "name",
+        "email"
+      ]
+    },
+    "models.Pet": {
+      "type": "object",
+      "description": "Pet is a pet in the store.",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the object was created."
+        },
+        "name": {
+          "type": "string",
+          "example": "Rex",
+          "maxLength": 64,
+          "minLength": 1
+        },
+        "species": {
+          "$ref": "#/definitions/models.Species"
+        },
+        "status": {
+          "$ref": "#/definitions/models.Status"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10
+        },
+        "owner": {
+          "$ref": "#/definitions/models.Owner",
+          "description": "Owner is null until the pet is adopted."
+        },
+        "nickname": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "parent": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/models.Pet"
+            }
+          ],
+          "description": "The pet's mother or father, if known."
+        },
+        "chip": {
+          "type": "string",
+          "description": "ChipID is a microchip number, sent as hex text."
+        },
+        "score": {
+          "type": "string"
+        },
+        "born": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "name",
+        "species"
+      ]
+    },
+    "models.PetCard": {
+      "type": "object",
+      "description": "PetCard is the JSON form of a pet's card.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-nullable": true
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "models.PetList": {
+      "type": "object",
+      "description": "PetList is a page of pets.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/models.Pet"
+          },
+          "x-nullable": true
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ]
+    },
+    "models.Species": {
+      "type": "string",
+      "description": "Species is the kind of animal.",
+      "enum": [
+        "dog",
+        "cat",
+        "bird"
+      ],
+      "x-enum-varnames": [
+        "SpeciesDog",
+        "SpeciesCat",
+        "SpeciesBird"
+      ]
+    },
+    "models.Status": {
+      "type": "integer",
+      "description": "Status is the adoption status.",
+      "enum": [
+        1,
+        2,
+        3
+      ],
+      "x-enum-varnames": [
+        "StatusAvailable",
+        "StatusPending",
+        "StatusAdopted"
+      ]
+    }
+  },
+  "securityDefinitions": {
+    "ApiKeyAuth": {
+      "type": "apiKey",
+      "description": "Send `Bearer <token>` from POST /login.",
+      "name": "Authorization",
+      "in": "header"
+    }
+  },
+  "tags": [
+    {
+      "name": "pets",
+      "description": "Pets in the store."
+    }
+  ]
+}

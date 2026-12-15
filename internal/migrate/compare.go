@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 // swagger2 is the part of a Swagger 2.0 document the comparison reads.
@@ -94,7 +94,7 @@ func label(s *oas.Schema) string {
 }
 
 // unmarshal decodes numbers as json.Number, so integers above 2^53 compare
-// exactly with the slopapi document's.
+// exactly with the unswag document's.
 func unmarshal(data []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
@@ -102,7 +102,7 @@ func unmarshal(data []byte, v any) error {
 }
 
 // Compare reports semantic differences between a swag Swagger 2.0 document
-// and a slopapi document: operations, parameters, request bodies, response
+// and a unswag document: operations, parameters, request bodies, response
 // codes and schemas, and component names and property names. Each returned
 // line is one difference.
 func Compare(old []byte, doc *oas.Document) ([]string, error) {
@@ -176,10 +176,10 @@ func Compare(old []byte, doc *oas.Document) ([]string, error) {
 			add("%s: only in the swag spec", name)
 			continue
 		case !inOld:
-			add("%s: only in the slopapi spec", name)
+			add("%s: only in the unswag spec", name)
 			continue
 		}
-		// swag lists form fields as formData parameters; slopapi puts them
+		// swag lists form fields as formData parameters; unswag puts them
 		// in an object request body. Both are compared as form(fields).
 		var oldParams, newParams, oldForm []string
 		oldBody, newBody := "-", "-"
@@ -265,7 +265,7 @@ func Compare(old []byte, doc *oas.Document) ([]string, error) {
 			case !inN:
 				add("%s: response %s only in the swag spec", name, c)
 			case !inO:
-				add("%s: response %s only in the slopapi spec", name, c)
+				add("%s: response %s only in the unswag spec", name, c)
 			default:
 				var labels []string
 				for _, m := range oas.SortedKeys(nr.Content) {
@@ -300,7 +300,7 @@ func Compare(old []byte, doc *oas.Document) ([]string, error) {
 		case !inN:
 			add("schema %s: only in the swag spec", n)
 		case !inO:
-			add("schema %s: only in the slopapi spec", n)
+			add("schema %s: only in the unswag spec", n)
 		default:
 			var op, np []string
 			for p := range od.Properties {

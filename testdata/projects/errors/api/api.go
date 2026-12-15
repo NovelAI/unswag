@@ -1,4 +1,4 @@
-// Package api has one mistake per diagnostic slopapi reports.
+// Package api has one mistake per diagnostic unswag reports.
 package api
 
 import "net/http"
@@ -36,7 +36,7 @@ import "net/http"
 
 //	@security	Nope
 
-// Page is generic, which slopapi does not support yet.
+// Page is generic, which unswag does not support yet.
 type Page[T any] struct {
 	Items []T `json:"items"`
 }
@@ -162,7 +162,7 @@ func BadName(w http.ResponseWriter, r *http.Request) {}
 //	@Router		/dups [post]
 func DuplicateParams(w http.ResponseWriter, r *http.Request) {}
 
-// Wrapped embeds a generic type, which slopapi does not support yet.
+// Wrapped embeds a generic type, which unswag does not support yet.
 type Wrapped struct {
 	Page[int]
 }

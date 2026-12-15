@@ -53,7 +53,7 @@ type nameIndex struct {
 
 // FindByName returns the packages in the main module whose package name is
 // name. swag resolves `pkg.Type` in annotations this way even when the
-// annotated file does not import pkg, so slopapi does the same as a
+// annotated file does not import pkg, so unswag does the same as a
 // fallback.
 func (r *Resolver) FindByName(name string) ([]*Package, error) {
 	idx := &r.names

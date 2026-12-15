@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/novelai/slopapi/internal/bench"
+	"github.com/novelai/unswag/internal/bench"
 )
 
 func corpus(tb testing.TB) (dir, spec string) {
@@ -25,11 +25,11 @@ func corpus(tb testing.TB) (dir, spec string) {
 func run(tb testing.TB, args ...string) {
 	tb.Helper()
 	if code := Run(args, io.Discard, io.Discard); code != 0 {
-		tb.Fatalf("slopapi %v: exit %d", args, code)
+		tb.Fatalf("unswag %v: exit %d", args, code)
 	}
 }
 
-// BenchmarkGen measures `slopapi gen` (spec and docs) on 100 routes and
+// BenchmarkGen measures `unswag gen` (spec and docs) on 100 routes and
 // 500 schemas.
 func BenchmarkGen(b *testing.B) {
 	dir, _ := corpus(b)
@@ -39,7 +39,7 @@ func BenchmarkGen(b *testing.B) {
 	}
 }
 
-// BenchmarkClient measures `slopapi client` on the same corpus's spec.
+// BenchmarkClient measures `unswag client` on the same corpus's spec.
 func BenchmarkClient(b *testing.B) {
 	dir, spec := corpus(b)
 	run(b, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"))
@@ -51,12 +51,12 @@ func BenchmarkClient(b *testing.B) {
 
 // TestPerformanceCeiling fails when the median of five runs exceeds a fixed
 // ceiling: 300ms for gen and 150ms for client, against about 55ms and 25ms
-// on a laptop and seconds for swag and go-swagger. Set SLOPAPI_PERF=1 to run.
+// on a laptop and seconds for swag and go-swagger. Set UNSWAG_PERF=1 to run.
 func TestPerformanceCeiling(t *testing.T) {
-	if os.Getenv("SLOPAPI_PERF") == "" {
-		t.Skip("set SLOPAPI_PERF=1 to check performance ceilings")
+	if os.Getenv("UNSWAG_PERF") == "" {
+		t.Skip("set UNSWAG_PERF=1 to check performance ceilings")
 	}
-	// Match the GC setting of cmd/slopapi.
+	// Match the GC setting of cmd/unswag.
 	defer debug.SetGCPercent(debug.SetGCPercent(400))
 	dir, spec := corpus(t)
 	docs := filepath.Join(dir, "docs")

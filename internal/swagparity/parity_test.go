@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/novelai/slopapi/internal/annotfmt"
+	"github.com/novelai/unswag/internal/annotfmt"
 	"github.com/swaggo/swag"
 )
 
@@ -102,10 +102,10 @@ func TestParityWithSwag(t *testing.T) {
 		}
 		got, err := annotfmt.Source("x.go", in)
 		if err != nil {
-			t.Fatalf("case %d: slopapi: %v", i, err)
+			t.Fatalf("case %d: unswag: %v", i, err)
 		}
 		if !bytes.Equal(got, want) {
-			t.Fatalf("case %d differs\ninput:\n%s\nswag:\n%s\nslopapi:\n%s", i, in, want, got)
+			t.Fatalf("case %d differs\ninput:\n%s\nswag:\n%s\nunswag:\n%s", i, in, want, got)
 		}
 	}
 }

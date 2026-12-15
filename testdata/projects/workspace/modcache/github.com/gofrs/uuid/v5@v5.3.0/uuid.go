@@ -1,5 +1,5 @@
 // Package uuid stands in for github.com/gofrs/uuid/v5: a major version
-// suffix on a module slopapi knows.
+// suffix on a module unswag knows.
 package uuid
 
 // UUID is 16 bytes, written as text.

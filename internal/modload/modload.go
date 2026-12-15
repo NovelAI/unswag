@@ -46,7 +46,7 @@ type Loader struct {
 	goroot string
 	// GoCommands counts runs of the go command: `go list -find` for a path
 	// the locator cannot place, and `go env GOROOT` for a standard-library
-	// type slopapi does not know.
+	// type unswag does not know.
 	GoCommands int
 }
 
@@ -91,7 +91,7 @@ func New(dir string) (*Loader, error) {
 }
 
 // checkGo reports an error when a go.mod or go.work declares a Go version
-// newer than the one slopapi was built with. Such a build may not parse the
+// newer than the one unswag was built with. Such a build may not parse the
 // code or its build tags, may format doc comments differently from gofmt,
 // and documents its own Go version's encoding/json rules, so it stops
 // rather than write a document that may be wrong. A development build of
@@ -102,12 +102,12 @@ func checkGo(file, v string) error {
 	if built == "" || want == "" || version.Compare(want, built) <= 0 {
 		return nil
 	}
-	return fmt.Errorf("%s: go %s is newer than the Go this slopapi was built with (%s); rebuild slopapi with Go %s or newer", file, v, runtime.Version(), strings.TrimPrefix(want, "go"))
+	return fmt.Errorf("%s: go %s is newer than the Go this unswag was built with (%s); rebuild unswag with Go %s or newer", file, v, runtime.Version(), strings.TrimPrefix(want, "go"))
 }
 
 // CheckGoVersion finds the go.mod for dir, parses it strictly, and reports
 // an error when it cannot be read or declares a Go version newer than
-// slopapi's (see checkGo). Without a go.mod it reports nothing.
+// unswag's (see checkGo). Without a go.mod it reports nothing.
 func CheckGoVersion(dir string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {

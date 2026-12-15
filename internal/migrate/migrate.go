@@ -1,4 +1,4 @@
-// Package migrate rewrites swag annotations into slopapi's strict grammar and
+// Package migrate rewrites swag annotations into unswag's strict grammar and
 // compares a generated document with a swag-produced Swagger 2.0 spec.
 package migrate
 
@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/annot"
-	"github.com/novelai/slopapi/internal/annotfmt"
+	"github.com/novelai/unswag/internal/annot"
+	"github.com/novelai/unswag/internal/annotfmt"
 )
 
 // Change describes one rewritten line.
@@ -28,7 +28,7 @@ type Options struct {
 	// sets none: csv (swag's default), multi, or what @query.collection.format
 	// or swag init --collectionFormat set. A query array without
 	// collectionFormat gets this one written out, unless it is multi, which
-	// is slopapi's default.
+	// is unswag's default.
 	QueryArrayFormat string
 }
 
@@ -54,7 +54,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	// swag reads //@Key without a space; slopapi requires "// @Key". Add
+	// swag reads //@Key without a space; unswag requires "// @Key". Add
 	// the space first, then parse again so the lines are seen as annotations.
 	var changes []Change
 	if fixed, ch := addSpaces(fset, f, src); len(ch) > 0 {
@@ -97,7 +97,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 			}
 		}
 		// swag's empty @Security resets the list built so far, and later
-		// lines add to it. slopapi reads the lines as one set, so the lines
+		// lines add to it. unswag reads the lines as one set, so the lines
 		// swag discards are removed, and the empty line is kept only when
 		// nothing follows it (the operation then needs no credentials).
 		dropSecurity := map[int]string{}
@@ -174,7 +174,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 			switch canon {
 			case "Success", "Failure", "Response":
 				// 204, 205 and 304 have no body; swag accepts a type there
-				// ({string} string), slopapi does not.
+				// ({string} string), unswag does not.
 				// A line that lists such a status beside others
 				// (200,204 {object} X) is split in two.
 				f := annot.Fields(body)
@@ -250,7 +250,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 					msgs = append(msgs, "added collectionFormat("+f+"), swag's format for an array without one")
 				}
 			case "Security":
-				// swag's "A || B" means either; slopapi writes one
+				// swag's "A || B" means either; unswag writes one
 				// @Security line per alternative.
 				if parts := strings.Split(body, "||"); len(parts) > 1 {
 					prefix := text[:strings.Index(text, "@")]
@@ -290,7 +290,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 	return formatted, changes, nil
 }
 
-// addSpaces rewrites //@Key comment lines whose key slopapi knows to
+// addSpaces rewrites //@Key comment lines whose key unswag knows to
 // "// @Key".
 func addSpaces(fset *token.FileSet, f *ast.File, src []byte) ([]byte, []Change) {
 	var at []int

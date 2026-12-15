@@ -18,11 +18,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/novelai/slopapi/internal/annot"
-	"github.com/novelai/slopapi/internal/modload"
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/resolve"
-	"github.com/novelai/slopapi/internal/schema"
+	"github.com/novelai/unswag/internal/annot"
+	"github.com/novelai/unswag/internal/modload"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/resolve"
+	"github.com/novelai/unswag/internal/schema"
 )
 
 // Config controls generation.
@@ -290,7 +290,7 @@ func fileOperations(fset *token.FileSet, f *resolve.File) ([]opEntry, annot.Diag
 		}
 		docs[fd.Doc] = true
 		for _, l := range annot.NoSpaceLines(fset, fd.Doc) {
-			diags = append(diags, annot.Diag{Pos: l.Pos, Msg: fmt.Sprintf("//@%s: write // @%s with a space after // (slopapi migrate swag adds it)", l.Key, l.Key)})
+			diags = append(diags, annot.Diag{Pos: l.Pos, Msg: fmt.Sprintf("//@%s: write // @%s with a space after // (unswag migrate swag adds it)", l.Key, l.Key)})
 		}
 		lines := annot.Lines(fset, fd.Doc)
 		if annot.Classify(lines) != annot.KindOperation {
@@ -652,7 +652,7 @@ func buildResponse(b *schema.Builder, f *resolve.File, code string, lines []anno
 	for _, r := range lines {
 		var s *oas.Schema
 		if r.Kind != "" && (code == "204" || code == "205" || code == "304") {
-			diags = append(diags, annot.Diag{Pos: r.Pos, Msg: fmt.Sprintf("response %s has no body; drop the {%s} type (slopapi migrate swag does)", code, r.Kind)})
+			diags = append(diags, annot.Diag{Pos: r.Pos, Msg: fmt.Sprintf("response %s has no body; drop the {%s} type (unswag migrate swag does)", code, r.Kind)})
 			continue
 		}
 		switch r.Kind {

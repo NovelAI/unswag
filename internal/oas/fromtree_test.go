@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/novelai/slopapi/internal/jsontree"
+	"github.com/novelai/unswag/internal/jsontree"
 )
 
 // TestFromTreeMatchesDecode builds every golden OpenAPI document both ways,

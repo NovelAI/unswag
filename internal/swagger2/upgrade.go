@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/jsontree"
+	"github.com/novelai/unswag/internal/jsontree"
 )
 
 // IsSwagger2 reports whether t is a Swagger 2.0 document: its "swagger"
@@ -445,7 +445,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		// default describes errors when the operation lists a success, as
 		// go-swagger reads it.
 		if code == "default" && hasSuccess(obj(op["responses"])) {
-			resp["x-slopapi-failure"] = true
+			resp["x-unswag-failure"] = true
 		}
 		if raw, ok := r["schema"]; ok {
 			var schema map[string]any
@@ -455,7 +455,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 				schema = u.schema(rp+"/schema", raw)
 			}
 			content := map[string]any{}
-			failure := code[0] == '4' || code[0] == '5' || resp["x-slopapi-failure"] == true
+			failure := code[0] == '4' || code[0] == '5' || resp["x-unswag-failure"] == true
 			for _, m := range u.mediaFor(schema, produces, failure) {
 				content[m] = map[string]any{"schema": schema}
 			}

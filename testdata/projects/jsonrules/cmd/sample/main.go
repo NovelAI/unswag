@@ -1,6 +1,6 @@
 // Command sample prints encoding/json output for zero and populated values
 // of api.All, one JSON document per line. It marshals values, not pointers:
-// slopapi documents a pointer-receiver MarshalText as applying only through
+// unswag documents a pointer-receiver MarshalText as applying only through
 // a pointer, which is what json.Marshal of a value does.
 package main
 

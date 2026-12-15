@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/jsontree"
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/jsontree"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 // ValidateTree checks that a parsed document stays within the OpenAPI 3.1
-// subset the generator supports, which is what `slopapi gen` writes.
+// subset the generator supports, which is what `unswag gen` writes.
 // Anything else is reported with its JSON pointer instead of being dropped
 // or turned into json.RawMessage.
 func ValidateTree(t *jsontree.Tree) error {

@@ -1,4 +1,4 @@
-// slopapi docs: interactive layer. index.html is complete without this
+// unswag docs: interactive layer. index.html is complete without this
 // script; this file adds collapsing, schema trees, examples, an Authorize
 // dialog and Try it out. It reads openapi.json from the same directory.
 (function () {
@@ -327,7 +327,7 @@
       return el;
     }
 
-    const KEY = "slopapi:" + location.pathname;
+    const KEY = "unswag:" + location.pathname;
     const store = {
       get(k, d) {
         try {

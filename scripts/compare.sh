@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Compare slopapi with the tools it replaces, on your own code.
+# Compare unswag with the tools it replaces, on your own code.
 #
 # Set the four commands as environment variables and run this script from
 # the directory they should run in. Each command is run several times after a
 # warm-up; the script prints the median time of each and the speedup.
 #
 #   OLD_SPEC='swag init --parseDependency --parseInternal --parseDepth 1 -g service/router.go -o /tmp/old-docs' \
-#   NEW_SPEC='slopapi gen -o /tmp/new-docs' \
+#   NEW_SPEC='unswag gen -o /tmp/new-docs' \
 #   OLD_CLIENT='swagger generate client -q -f /tmp/old-docs/swagger.json -t /tmp/old-client' \
-#   NEW_CLIENT='slopapi client -spec /tmp/new-docs/openapi.json -o /tmp/new-client/apiclient' \
+#   NEW_CLIENT='unswag client -spec /tmp/new-docs/openapi.json -o /tmp/new-client/apiclient' \
 #   scripts/compare.sh
 #
 # Uses hyperfine when it is installed; otherwise a portable timing loop.

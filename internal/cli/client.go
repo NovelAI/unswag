@@ -10,16 +10,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/novelai/slopapi/internal/clientgen"
-	"github.com/novelai/slopapi/internal/jsontree"
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/swagger2"
+	"github.com/novelai/unswag/internal/clientgen"
+	"github.com/novelai/unswag/internal/jsontree"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/swagger2"
 )
 
 func runClient(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("client", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	spec := fs.String("spec", "docs/openapi.json", "OpenAPI 3.1 `file` produced by slopapi gen, or a Swagger 2.0 file")
+	spec := fs.String("spec", "docs/openapi.json", "OpenAPI 3.1 `file` produced by unswag gen, or a Swagger 2.0 file")
 	out := fs.String("o", "", "output `directory` (required)")
 	pkg := fs.String("package", "", "Go package name (default: base name of -o)")
 	timings := fs.Bool("timings", false, "print per-phase timings to stderr")

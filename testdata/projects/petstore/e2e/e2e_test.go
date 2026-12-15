@@ -1,6 +1,6 @@
 // Package e2e runs the petstore API behind its generated docs handler and
-// calls every operation through the generated client. slopapi's own tests
-// copy this module, run `slopapi gen` and `slopapi client` on the copy, and
+// calls every operation through the generated client. unswag's own tests
+// copy this module, run `unswag gen` and `unswag client` on the copy, and
 // then run `go test` here.
 package e2e
 

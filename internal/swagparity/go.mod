@@ -1,9 +1,9 @@
-module github.com/novelai/slopapi/internal/swagparity
+module github.com/novelai/unswag/internal/swagparity
 
 go 1.27
 
 require (
-	github.com/novelai/slopapi v0.0.0
+	github.com/novelai/unswag v0.0.0
 	github.com/swaggo/swag v1.16.6
 )
 
@@ -25,4 +25,4 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace github.com/novelai/slopapi => ../..
+replace github.com/novelai/unswag => ../..

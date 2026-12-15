@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/novelai/slopapi/apidocs"
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/render"
+	"github.com/novelai/unswag/apidocs"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/render"
 	"go/format"
 	"io/fs"
 	"net/http/httptest"
@@ -58,9 +58,9 @@ func copyProject(t *testing.T, name string) string {
 	return dst
 }
 
-// slopapi runs the CLI in-process and returns stdout, stderr and the exit
+// unswag runs the CLI in-process and returns stdout, stderr and the exit
 // code.
-func slopapi(t *testing.T, args ...string) (string, string, int) {
+func unswag(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Run(args, &stdout, &stderr)
@@ -69,9 +69,9 @@ func slopapi(t *testing.T, args ...string) (string, string, int) {
 
 func mustRun(t *testing.T, args ...string) string {
 	t.Helper()
-	stdout, stderr, code := slopapi(t, args...)
+	stdout, stderr, code := unswag(t, args...)
 	if code != 0 {
-		t.Fatalf("slopapi %s: exit %d\n%s%s", strings.Join(args, " "), code, stdout, stderr)
+		t.Fatalf("unswag %s: exit %d\n%s%s", strings.Join(args, " "), code, stdout, stderr)
 	}
 	return stdout + stderr
 }
@@ -191,7 +191,7 @@ func gofmtClean(t *testing.T, name string, b []byte) {
 }
 
 // compileClient generates a client for spec and compiles it, so that every
-// document slopapi gen writes is also checked against the client generator.
+// document unswag gen writes is also checked against the client generator.
 func compileClient(t *testing.T, spec string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -281,17 +281,17 @@ func TestPetstore(t *testing.T) {
 	}
 
 	// The fixture is formatted; fmt -check agrees.
-	if stdout, _, code := slopapi(t, "fmt", "-check", dir); code != 0 {
+	if stdout, _, code := unswag(t, "fmt", "-check", dir); code != 0 {
 		t.Errorf("fmt -check on the fixture: exit %d\n%s", code, stdout)
 	}
 
-	useThisSlopapi(t, dir)
+	useThisUnswag(t, dir)
 	goTest(t, dir, "./...")
 }
 
-// useThisSlopapi makes the module in dir build the generated docs.go against
-// this checkout of slopapi, for its apidocs package.
-func useThisSlopapi(t *testing.T, dir string) {
+// useThisUnswag makes the module in dir build the generated docs.go against
+// this checkout of unswag, for its apidocs package.
+func useThisUnswag(t *testing.T, dir string) {
 	t.Helper()
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -302,7 +302,7 @@ func useThisSlopapi(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, err := fmt.Fprintf(f, "\nrequire github.com/novelai/slopapi v0.0.0\n\nreplace github.com/novelai/slopapi => %s\n", root); err != nil {
+	if _, err := fmt.Fprintf(f, "\nrequire github.com/novelai/unswag v0.0.0\n\nreplace github.com/novelai/unswag => %s\n", root); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -311,7 +311,7 @@ func useThisSlopapi(t *testing.T, dir string) {
 // mistake, each with its position.
 func TestDiagnostics(t *testing.T) {
 	dir := copyProject(t, "errors")
-	stdout, stderr, code := slopapi(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"))
+	stdout, stderr, code := unswag(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"))
 	if code != 1 || stdout != "" {
 		t.Fatalf("exit %d, stdout %q", code, stdout)
 	}
@@ -348,12 +348,12 @@ func TestModuleLocations(t *testing.T) {
 	golden(t, "vendored", "openapi.json", read(t, filepath.Join(v, "docs", "openapi.json")))
 	compileClient(t, filepath.Join(v, "docs", "openapi.json"))
 
-	// With -mod=readonly the go command ignores vendor/, so slopapi does
+	// With -mod=readonly the go command ignores vendor/, so unswag does
 	// too, and the dependency is missing.
 	t.Setenv("GOFLAGS", "-mod=readonly")
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOMODCACHE", t.TempDir())
-	if _, _, code := slopapi(t, "gen", "-d", v, "-o", filepath.Join(v, "docs2"), "-spec-only"); code == 0 {
+	if _, _, code := unswag(t, "gen", "-d", v, "-o", filepath.Join(v, "docs2"), "-spec-only"); code == 0 {
 		t.Error("vendored: -mod=readonly still read vendor/")
 	}
 }
@@ -379,7 +379,7 @@ func TestGenDirs(t *testing.T) {
 		}
 	}
 	svc := filepath.Join(dir, "cmd", "svc")
-	if _, stderr, code := slopapi(t, "gen", "-d", svc, "-o", filepath.Join(svc, "docs"), "-spec-only"); code != 0 || !strings.Contains(stderr, "no operations found") {
+	if _, stderr, code := unswag(t, "gen", "-d", svc, "-o", filepath.Join(svc, "docs"), "-spec-only"); code != 0 || !strings.Contains(stderr, "no operations found") {
 		t.Errorf("without -dirs: exit %d, stderr %q", code, stderr)
 	}
 	mustRun(t, "gen", "-d", svc, "-dirs", filepath.Join(dir, "handlers"), "-o", filepath.Join(svc, "docs"), "-spec-only")
@@ -387,7 +387,7 @@ func TestGenDirs(t *testing.T) {
 		t.Errorf("with -dirs:\n%s", spec)
 	}
 	// Overlapping paths name each file once.
-	if out, _, _ := slopapi(t, "fmt", "-l", dir, filepath.Join(dir, "handlers")); strings.Count(out, "h.go") != 1 {
+	if out, _, _ := unswag(t, "fmt", "-l", dir, filepath.Join(dir, "handlers")); strings.Count(out, "h.go") != 1 {
 		t.Errorf("fmt -l lists h.go %d times:\n%s", strings.Count(out, "h.go"), out)
 	}
 }
@@ -396,7 +396,7 @@ func TestGenDirs(t *testing.T) {
 // then compares the new spec with the one swag generated for it.
 func TestMigrateSwag(t *testing.T) {
 	dir := copyProject(t, "swagstyle")
-	if _, _, code := slopapi(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs")); code == 0 {
+	if _, _, code := unswag(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs")); code == 0 {
 		t.Fatal("gen accepted swag-only spellings before migration")
 	}
 	plain := read(t, filepath.Join(dir, "plain.go"))
@@ -408,7 +408,7 @@ func TestMigrateSwag(t *testing.T) {
 	golden(t, "swagstyle", "main.go", read(t, filepath.Join(dir, "main.go")))
 	mustRun(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"), "-swagger2")
 	// The Swagger 2.0 output matches swag's document operation by operation
-	// and definition by definition, except where slopapi reads the
+	// and definition by definition, except where unswag reads the
 	// annotations differently on purpose.
 	v2 := read(t, filepath.Join(dir, "docs", "swagger.json"))
 	validateSwagger2(t, v2)
@@ -550,7 +550,7 @@ func TestSwagger2Unsupported(t *testing.T) {
 	} {
 		dir := copyProject(t, project)
 		out := filepath.Join(dir, "docs")
-		_, stderr, code := slopapi(t, "gen", "-d", dir, "-o", out, "-spec-only", "-swagger2")
+		_, stderr, code := unswag(t, "gen", "-d", dir, "-o", out, "-spec-only", "-swagger2")
 		if code != 1 {
 			t.Errorf("%s: exit %d", project, code)
 		}
@@ -755,7 +755,7 @@ func TestRun(t *testing.T) {
 		if err := os.WriteFile(p, []byte(c.doc), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, stderr, code := slopapi(t, "client", "-spec", p, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, c.want) {
+		if _, stderr, code := unswag(t, "client", "-spec", p, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, c.want) {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
 		}
 	}
@@ -767,7 +767,7 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	conv := filepath.Join(t.TempDir(), "openapi.json")
-	if _, stderr, code := slopapi(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c"), "-openapi-out", conv); code != 1 || !strings.Contains(stderr, conv) {
+	if _, stderr, code := unswag(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c"), "-openapi-out", conv); code != 1 || !strings.Contains(stderr, conv) {
 		t.Errorf("-openapi-out: exit %d, stderr %q", code, stderr)
 	}
 	if _, err := os.Stat(conv); err != nil {
@@ -910,7 +910,7 @@ func TestRun(t *testing.T) {
 
 	// A misspelt tag and a malformed required list are errors, not an
 	// empty client and a panic.
-	if _, stderr, code := slopapi(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(t.TempDir(), "c"), "-tags", "E"); code != 1 || !strings.Contains(stderr, "no operation has any of the tags E") {
+	if _, stderr, code := unswag(t, "client", "-spec", filepath.Join(dir, "swagger.json"), "-o", filepath.Join(t.TempDir(), "c"), "-tags", "E"); code != 1 || !strings.Contains(stderr, "no operation has any of the tags E") {
 		t.Errorf("misspelt tag: exit %d, stderr %q", code, stderr)
 	}
 	bad := filepath.Join(t.TempDir(), "swagger.json")
@@ -918,7 +918,7 @@ func TestRun(t *testing.T) {
 	    "A": {"allOf": [{"type": "object", "required": [{}], "properties": {"a": {"type": "string"}}}]}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, stderr, code := slopapi(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "#/definitions/A/allOf: a required entry must be a string") {
+	if _, stderr, code := unswag(t, "client", "-spec", bad, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "#/definitions/A/allOf: a required entry must be a string") {
 		t.Errorf("required entry: exit %d, stderr %q", code, stderr)
 	}
 }
@@ -1006,7 +1006,7 @@ func TestClientEdges(t *testing.T) {
 }
 
 // TestClientRejectsUnsupported feeds the client generator OpenAPI documents
-// with constructs outside the subset slopapi writes. Each must fail with the
+// with constructs outside the subset unswag writes. Each must fail with the
 // construct's JSON pointer instead of generating code that is wrong at run
 // time.
 func TestClientRejectsUnsupported(t *testing.T) {
@@ -1125,7 +1125,7 @@ func TestClientRejectsUnsupported(t *testing.T) {
 			if err := os.WriteFile(spec, b, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			_, stderr, code := slopapi(t, "client", "-spec", spec, "-o", filepath.Join(dir, "c"))
+			_, stderr, code := unswag(t, "client", "-spec", spec, "-o", filepath.Join(dir, "c"))
 			if code != 1 || !strings.Contains(stderr, c.want) {
 				t.Errorf("exit %d, stderr:\n%s\nwant it to contain %q", code, stderr, c.want)
 			}
@@ -1136,7 +1136,7 @@ func TestClientRejectsUnsupported(t *testing.T) {
 	if err := os.WriteFile(trailing, append(slices.Clone(base), ']'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, stderr, code := slopapi(t, "client", "-spec", trailing, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "data after the JSON document") {
+	if _, stderr, code := unswag(t, "client", "-spec", trailing, "-o", filepath.Join(t.TempDir(), "c")); code != 1 || !strings.Contains(stderr, "data after the JSON document") {
 		t.Errorf("trailing ]: exit %d, %s", code, stderr)
 	}
 	// A package name that is not an identifier gets a hint, not a syntax error.
@@ -1144,7 +1144,7 @@ func TestClientRejectsUnsupported(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "openapi.json"), base, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, stderr, _ := slopapi(t, "client", "-spec", filepath.Join(dir, "openapi.json"), "-o", filepath.Join(dir, "out-dir")); !strings.Contains(stderr, "pass -package") {
+	if _, stderr, _ := unswag(t, "client", "-spec", filepath.Join(dir, "openapi.json"), "-o", filepath.Join(dir, "out-dir")); !strings.Contains(stderr, "pass -package") {
 		t.Errorf("bad package name: %s", stderr)
 	}
 }
@@ -1171,7 +1171,7 @@ func TestMigrateSwagEndOfFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	stdout, stderr, code := slopapi(t, "migrate", "swag", "-n", "-d", dir)
+	stdout, stderr, code := unswag(t, "migrate", "swag", "-n", "-d", dir)
 	if code != 0 || !strings.Contains(stdout, "op.go:12: removed @Body") {
 		t.Fatalf("exit %d\n%s%s", code, stdout, stderr)
 	}
@@ -1203,7 +1203,7 @@ func TestMigrateSwagRewrites(t *testing.T) {
 		}
 	}
 	// gofmt adds the space in a doc comment, but not every file is gofmt'd.
-	if _, stderr, _ := slopapi(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs")); !strings.Contains(stderr, "op.go:14:3: //@Router: write // @Router") {
+	if _, stderr, _ := unswag(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs")); !strings.Contains(stderr, "op.go:14:3: //@Router: write // @Router") {
 		t.Errorf("gen before migration: %s", stderr)
 	}
 	mustRun(t, "migrate", "swag", "-d", dir)
@@ -1322,7 +1322,7 @@ func TestGlobalSecurity(t *testing.T) {
 }
 
 // TestNewerGoIsAnError refuses a module that declares a Go version newer
-// than the one slopapi was built with, and a go.mod directive slopapi cannot
+// than the one unswag was built with, and a go.mod directive unswag cannot
 // parse: gen and fmt stop instead of writing output that may be wrong.
 func TestNewerGoIsAnError(t *testing.T) {
 	src := "package main\n\n//\t@title\tT\n//\t@version\t1\n\nfunc main() {}\n"
@@ -1338,14 +1338,14 @@ func TestNewerGoIsAnError(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, args := range [][]string{{"gen", "-d", dir, "-o", filepath.Join(dir, "docs")}, {"fmt", "-l", dir}} {
-			if _, stderr, code := slopapi(t, args...); code != 1 || !strings.Contains(stderr, "go.mod") {
+			if _, stderr, code := unswag(t, args...); code != 1 || !strings.Contains(stderr, "go.mod") {
 				t.Errorf("%s: %s: exit %d, stderr %q", name, args[0], code, stderr)
 			}
 		}
 	}
 }
 
-// TestClientForeignShapes generates a client for a document slopapi gen does
+// TestClientForeignShapes generates a client for a document unswag gen does
 // not write but the generator accepts, and runs it against a server: a
 // nullable enum component (a null member is accepted), a date-time component (which must keep
 // time.Time's JSON methods), references to array and map components as

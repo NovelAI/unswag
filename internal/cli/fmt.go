@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
-	"github.com/novelai/slopapi/internal/modload"
+	"github.com/novelai/unswag/internal/modload"
 	"io"
 	"io/fs"
 	"os"
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/novelai/slopapi/internal/annotfmt"
+	"github.com/novelai/unswag/internal/annotfmt"
 )
 
 var generatedMarker = regexp.MustCompile(`^// Code generated .* DO NOT EDIT\.$`)
@@ -41,7 +41,7 @@ func runFmt(args []string, stdout, stderr io.Writer) error {
 	list := fs.Bool("l", false, "list files whose formatting differs; do not write")
 	check := fs.Bool("check", false, "like -l, and exit with status 1 if any file differs")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: slopapi fmt [-l] [-check] [path ...]\n\nFormats annotation comments in place. Paths default to \".\"; directories are walked recursively.")
+		fmt.Fprintln(stderr, "usage: unswag fmt [-l] [-check] [path ...]\n\nFormats annotation comments in place. Paths default to \".\"; directories are walked recursively.")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -103,7 +103,7 @@ func runFmt(args []string, stdout, stderr io.Writer) error {
 	for i, f := range files {
 		if errs[i] != nil {
 			// Report every file's error, then fail.
-			fmt.Fprintf(stderr, "slopapi: %v\n", errs[i])
+			fmt.Fprintf(stderr, "unswag: %v\n", errs[i])
 			failed = true
 			continue
 		}

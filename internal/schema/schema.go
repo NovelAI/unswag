@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/annot"
-	"github.com/novelai/slopapi/internal/modload"
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/resolve"
+	"github.com/novelai/unswag/internal/annot"
+	"github.com/novelai/unswag/internal/modload"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/resolve"
 )
 
 // Builder converts types and collects the named component schemas they
@@ -262,7 +262,7 @@ func goBasic(name string) *oas.Schema {
 }
 
 // wellKnown returns schemas for types whose JSON form is fixed by a
-// marshaler in a package slopapi does not parse. viaPtr reports whether the
+// marshaler in a package unswag does not parse. viaPtr reports whether the
 // type is reached through a pointer.
 func wellKnown(pkg, name string, viaPtr bool) *oas.Schema {
 	str := func(format string) *oas.Schema { return &oas.Schema{Type: oas.Types{"string"}, Format: format} }
@@ -1061,7 +1061,7 @@ func oneofValues(s string) []string {
 }
 
 // checkTypeKeys reports annotation keys in a type's comments that differ
-// only in case from @name and @Description, which slopapi reads exactly.
+// only in case from @name and @Description, which unswag reads exactly.
 func (b *Builder) checkTypeKeys(d *resolve.TypeDecl) error {
 	for _, cg := range []*ast.CommentGroup{d.Doc, d.Spec.Comment} {
 		if cg == nil {

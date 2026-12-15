@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Petstore API",
-    "description": "A pet store used to test slopapi.\n\nIt uses every annotation slopapi supports.",
+    "description": "A pet store used to test unswag.\n\nIt uses every annotation unswag supports.",
     "contact": {
       "name": "API Support"
     },

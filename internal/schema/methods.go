@@ -4,8 +4,8 @@ import (
 	"go/ast"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/resolve"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/resolve"
 )
 
 // This file models the part of Go's method sets that encoding/json depends
@@ -13,7 +13,7 @@ import (
 // directly, through an alias, or through methods promoted from embedded
 // fields. A defined type (type D T) does not inherit T's methods.
 
-// knownMethods lists the marshalers of types slopapi does not parse, with
+// knownMethods lists the marshalers of types unswag does not parse, with
 // true for a pointer receiver.
 var knownMethods = map[string]map[string]bool{
 	"time.Time":                             {"MarshalJSON": false, "MarshalText": false},
@@ -34,7 +34,7 @@ func canonPath(path string) string {
 	return path
 }
 
-// known reports whether path.name is a type whose schema slopapi knows
+// known reports whether path.name is a type whose schema unswag knows
 // without parsing its package.
 func known(path, name string) bool {
 	path = canonPath(path)

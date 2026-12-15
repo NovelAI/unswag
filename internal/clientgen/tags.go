@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/jsontree"
+	"github.com/novelai/unswag/internal/jsontree"
 )
 
 // KeepTags removes from t the operations that have none of tags, then the

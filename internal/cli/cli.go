@@ -1,4 +1,4 @@
-// Package cli implements the slopapi command line.
+// Package cli implements the unswag command line.
 package cli
 
 import (
@@ -13,18 +13,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/novelai/slopapi/internal/annot"
+	"github.com/novelai/unswag/internal/annot"
 )
 
-const usage = `usage: slopapi <command> [flags]
+const usage = `usage: unswag <command> [flags]
 
 commands:
   gen      generate openapi.json and static docs from annotations
   fmt      format annotation comments (swag fmt layout)
   client   generate a Go client from openapi.json
-  migrate  rewrite swag annotations to slopapi's strict grammar
+  migrate  rewrite swag annotations to unswag's strict grammar
 
-Run 'slopapi <command> -h' for the flags of a command.
+Run 'unswag <command> -h' for the flags of a command.
 `
 
 // Run executes the CLI and returns the process exit code.
@@ -45,7 +45,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, usage)
 			return 0
 		}
-		fmt.Fprintf(stderr, "slopapi: unknown command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(stderr, "unswag: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
 	if err := cmd(args[1:], stdout, stderr); err != nil {
@@ -74,7 +74,7 @@ func printErr(w io.Writer, err error) {
 		}
 		return
 	}
-	fmt.Fprintf(w, "slopapi: %v\n", err)
+	fmt.Fprintf(w, "unswag: %v\n", err)
 }
 
 func relDiag(d annot.Diag) string {

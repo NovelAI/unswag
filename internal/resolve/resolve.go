@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/novelai/slopapi/internal/modload"
+	"github.com/novelai/unswag/internal/modload"
 )
 
 // ErrNoGoFiles reports a directory whose Go files are all excluded by build

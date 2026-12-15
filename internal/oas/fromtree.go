@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/jsontree"
+	"github.com/novelai/unswag/internal/jsontree"
 )
 
 // FromTree builds a Document from a parsed tree, without parsing the JSON
@@ -284,7 +284,7 @@ func (b *treeBuilder) operation(ptr string, m map[string]any) *Operation {
 	for code, raw := range b.obj(ptr, m, "responses") {
 		p := ptr + "/responses/" + esc(code)
 		r := b.objAt(p, raw)
-		resp := &Response{Description: b.str(p, r, "description"), Failure: b.boolean(p, r, "x-slopapi-failure"), Content: b.content(p, r)}
+		resp := &Response{Description: b.str(p, r, "description"), Failure: b.boolean(p, r, "x-unswag-failure"), Content: b.content(p, r)}
 		if hs := b.obj(p, r, "headers"); hs != nil {
 			resp.Headers = map[string]*Header{}
 			for name, h := range hs {

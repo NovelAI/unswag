@@ -25,7 +25,7 @@ An operation block is the doc comment of a function and contains `@Router`. A co
 
 These MIME aliases are accepted in `@Accept` and `@Produce`: `json`, `xml`, `plain`, `html`, `mpfd` (multipart/form-data), `x-www-form-urlencoded`, `json-api`, `json-stream`, `octet-stream`, `png`, `jpeg`, `gif`, `event-stream`. Any other word must have the form `type/subtype`, so a misspelling such as `jsno` is an error. A type listed twice, also once as an alias and once in full, counts once.
 
-A line written as `//@Router` without a space after `//` is an error that asks for `// @Router`. swag reads such lines; `slopapi migrate swag` adds the space.
+A line written as `//@Router` without a space after `//` is an error that asks for `// @Router`. swag reads such lines; `unswag migrate swag` adds the space.
 
 ### @Param
 
@@ -35,11 +35,11 @@ A line written as `//@Router` without a space after `//` is an error that asks f
 
 - `in` is one of `path`, `query`, `header`, `cookie`, `body`, `formData`.
 - `type` is a swag primitive (`string`, `integer`, `number`, `boolean`, `file`, `object`), a Go basic type (`int`, `int64`, `float32`, and so on), or a Go type expression resolved from the annotated file: `Item`, `models.Item`, `[]string`, `map[string]models.Item`.
-- A path, query, header or cookie parameter must be a scalar, an array of scalars, or (in query) a map of scalars. A struct is an error; list its fields as separate parameters. swag expands a struct query parameter into its fields; slopapi does not.
+- A path, query, header or cookie parameter must be a scalar, an array of scalars, or (in query) a map of scalars. A struct is an error; list its fields as separate parameters. swag expands a struct query parameter into its fields; unswag does not.
 - `required` is `true` or `false`, exactly. Path parameters must be required.
 - A parameter name and location may appear once per operation, and a `formData` name once.
 - Attributes: `default`, `enums` (comma-separated), `minimum`, `maximum`, `minlength`, `maxlength`, `format`, `example`, `collectionFormat`.
-- `collectionFormat(csv)` on a query array sends one comma-separated value (`explode: false` in the document); on a `formData` array it sends one comma-separated field (an `encoding` entry with `style: form, explode: false`). `collectionFormat(multi)`, the default, repeats the parameter or field. Other formats, and `collectionFormat` on other parameters, are an error. swag's default for both is `csv`; `slopapi migrate swag` writes out the format swag used.
+- `collectionFormat(csv)` on a query array sends one comma-separated value (`explode: false` in the document); on a `formData` array it sends one comma-separated field (an `encoding` entry with `style: form, explode: false`). `collectionFormat(multi)`, the default, repeats the parameter or field. Other formats, and `collectionFormat` on other parameters, are an error. swag's default for both is `csv`; `unswag migrate swag` writes out the format swag used.
 - On an array or map parameter, `enums`, `minimum`, `maximum`, `minlength`, `maxlength` and `format` constrain the elements. `minlength` and `maxlength` cannot be negative.
 
 A `body` parameter becomes the request body, with one entry per `@Accept` media type. Under a media type other than JSON or a form, the body is sent as text or bytes, so its type must be `string` or `file`. Under a form media type, the body must be a struct whose fields are scalars, files, or arrays of them. `formData` parameters become one object request body; each field must be a scalar, a file, or an array of them. Its media type is `multipart/form-data` when any field has type `file` or `@Accept` lists it, and `application/x-www-form-urlencoded` otherwise. An operation cannot have both.
@@ -54,7 +54,7 @@ Every `{name}` in the route needs a matching `path` parameter, and every `path` 
 @Success code
 ```
 
-- `code` is a three-digit status code from 100 to 599, `default`, or a comma-separated list of them. A `default` written only with `@Failure` describes errors: the document marks it with `x-slopapi-failure`, and generated clients do not decode it as success.
+- `code` is a three-digit status code from 100 to 599, `default`, or a comma-separated list of them. A `default` written only with `@Failure` describes errors: the document marks it with `x-unswag-failure`, and generated clients do not decode it as success.
 - `kind` is `object` or `array` (followed by a type, as for `@Param`), or `string`, `integer`, `number`, `boolean`, or `file`. A primitive kind takes no type; swag's repeated forms (`{string} string`, `{integer} int`) and `file` or `binary` after `{string}` or `{file}` are accepted, and any other word after a primitive kind is an error.
 - The description defaults to the HTTP status text.
 
@@ -90,7 +90,7 @@ The general block holds information about the whole API. It is every comment gro
 
 ## Spellings that are errors
 
-swag accepts keys in any case and some aliases. slopapi reports each of these as an error that names the canonical key: `@Produces` (`@Produce`), `@Accepts` (`@Accept`), lower-case operation keys such as `@summary` and `@description` in an operation block, and keys that swag ignores, such as `@Body`. `slopapi migrate swag` rewrites them.
+swag accepts keys in any case and some aliases. unswag reports each of these as an error that names the canonical key: `@Produces` (`@Produce`), `@Accepts` (`@Accept`), lower-case operation keys such as `@summary` and `@description` in an operation block, and keys that swag ignores, such as `@Body`. `unswag migrate swag` rewrites them.
 
 ## Types
 
@@ -128,7 +128,7 @@ A named type that refers to itself, such as `type Tree map[string]Tree`, becomes
 | a type with a `MarshalText` method and no `MarshalJSON` | `string` |
 | a struct embedding a type with `MarshalJSON` or `MarshalText` (`struct{ time.Time }`), at any depth or through an alias | the embedded type's form, since `encoding/json` uses the promoted method; two at the same depth, also the same type reached by two paths, cancel out, and then the embedded fields are promoted. A method declared on the struct itself hides promoted ones of the same name, even with a pointer receiver. `MarshalJSON`, declared or promoted, takes precedence over `MarshalText` |
 
-A method with a pointer receiver is in a value's method set only when the value is addressable. slopapi treats a value reached through a pointer, and a slice element, as addressable, and everything else as not, which matches `json.Marshal` of a value. A struct component is built once, so the fields of a struct inside a slice are treated as not addressable; a handler that marshals a pointer (`json.Marshal(&v)`) makes more values addressable than the schema shows.
+A method with a pointer receiver is in a value's method set only when the value is addressable. unswag treats a value reached through a pointer, and a slice element, as addressable, and everything else as not, which matches `json.Marshal` of a value. A struct component is built once, so the fields of a struct inside a slice are treated as not addressable; a handler that marshals a pointer (`json.Marshal(&v)`) makes more values addressable than the schema shows.
 
 A defined type (`type MyTime time.Time`) does not inherit methods, so it is documented by its underlying structure: `{}` for `MyTime`, the fields for a defined type over a struct.
 
@@ -142,7 +142,7 @@ In a type's comments, `@name` and `@Description` are matched exactly; the same k
 
 Fields follow `encoding/json`:
 
-- The property name is the `json` tag name, or the Go field name when the tag has no name. A tag name with a quote or a backslash is an error: Go 1.27's `encoding/json` ends the name there. swag converts untagged names to camelCase; slopapi does not, because `encoding/json` does not.
+- The property name is the `json` tag name, or the Go field name when the tag has no name. A tag name with a quote or a backslash is an error: Go 1.27's `encoding/json` ends the name there. swag converts untagged names to camelCase; unswag does not, because `encoding/json` does not.
 - A field tagged exactly `json:"-"` is skipped; `json:"-,"` names it `-`. Unexported fields are skipped.
 - Fields of an embedded struct without a `json` name are promoted, also from an unexported embedded struct, and so are the fields of a struct field tagged `json:",embed"` (Go 1.27). `,embed` on a field that is not a struct is an error. An unexported embedded non-struct is skipped. When several fields have one name, the shallowest wins; at the same depth a tagged field wins over untagged ones, and otherwise the name is dropped.
 - `json:",string"` makes a field of bool, number or string kind a string, judged by the Go kind as in `encoding/json`; on other kinds, including `time.Time` and `[]byte`, it has no effect, and a marshaler of the field's type takes precedence over it.
@@ -168,4 +168,4 @@ gin's `binding` tag is read with the same rules as `validate`. Rules after `dive
 
 ## Type lookup in annotations
 
-A type in an annotation is resolved from the annotated file's imports. When the file does not import the qualifier, slopapi tries the imports of the other files in the same package, then every package in the main module with that package name. If more than one such package declares the type, the reference is an error that asks for an import.
+A type in an annotation is resolved from the annotated file's imports. When the file does not import the qualifier, unswag tries the imports of the other files in the same package, then every package in the main module with that package name. If more than one such package declares the type, the reference is an error that asks for an import.

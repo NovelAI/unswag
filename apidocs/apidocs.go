@@ -1,5 +1,5 @@
 // Package apidocs serves the documentation of an OpenAPI 3.1 document
-// written by slopapi gen: an HTML page rendered from the document, the
+// written by unswag gen: an HTML page rendered from the document, the
 // document itself as openapi.json, and the page's script and stylesheet.
 //
 // The page is rendered once, when New is called, and is complete without
@@ -7,7 +7,7 @@
 // schema. The script adds collapsing, schema trees, examples, an Authorize
 // dialog and Try it out.
 //
-// slopapi gen writes a docs.go that embeds openapi.json and calls New, so
+// unswag gen writes a docs.go that embeds openapi.json and calls New, so
 // only openapi.json and that file are committed.
 package apidocs
 
@@ -20,8 +20,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/render"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/render"
 )
 
 type file struct {

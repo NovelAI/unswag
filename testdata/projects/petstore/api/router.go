@@ -1,4 +1,4 @@
-// Package api is the petstore API used by slopapi's end-to-end tests.
+// Package api is the petstore API used by unswag's end-to-end tests.
 package api
 
 import (
@@ -10,9 +10,9 @@ import (
 
 //	@title			Petstore API
 //	@version		1.2.0
-//	@description	A pet store used to test slopapi.
+//	@description	A pet store used to test unswag.
 //	@description
-//	@description	It uses every annotation slopapi supports.
+//	@description	It uses every annotation unswag supports.
 //	@BasePath		/
 //	@contact.name	API Support
 //	@license.name	MIT

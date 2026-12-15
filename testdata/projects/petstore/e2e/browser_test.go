@@ -19,12 +19,12 @@ import (
 // TestDocsInBrowser drives the generated docs page in a real browser over
 // the W3C WebDriver protocol: collapsing, schema trees, examples, the
 // Authorize dialog, and Try it out against the real handlers. It runs when
-// SLOPAPI_WEBDRIVER holds a WebDriver URL (chromedriver or safaridriver);
-// SLOPAPI_WEBDRIVER_BROWSER is "chrome" (headless) or "safari".
+// UNSWAG_WEBDRIVER holds a WebDriver URL (chromedriver or safaridriver);
+// UNSWAG_WEBDRIVER_BROWSER is "chrome" (headless) or "safari".
 func TestDocsInBrowser(t *testing.T) {
-	driver := os.Getenv("SLOPAPI_WEBDRIVER")
+	driver := os.Getenv("UNSWAG_WEBDRIVER")
 	if driver == "" {
-		t.Skip("set SLOPAPI_WEBDRIVER to a WebDriver URL to run the browser test")
+		t.Skip("set UNSWAG_WEBDRIVER to a WebDriver URL to run the browser test")
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", api.NewHandler())
@@ -32,7 +32,7 @@ func TestDocsInBrowser(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	b := newBrowser(t, driver, os.Getenv("SLOPAPI_WEBDRIVER_BROWSER"))
+	b := newBrowser(t, driver, os.Getenv("UNSWAG_WEBDRIVER_BROWSER"))
 	defer b.quit()
 
 	b.open(srv.URL + "/docs/")

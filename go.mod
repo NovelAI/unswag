@@ -1,4 +1,4 @@
-module github.com/novelai/slopapi
+module github.com/novelai/unswag
 
 go 1.27
 

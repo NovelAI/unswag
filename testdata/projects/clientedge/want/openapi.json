@@ -274,7 +274,7 @@
         "responses": {
           "default": {
             "description": "Every response is an error description",
-            "x-slopapi-failure": true,
+            "x-unswag-failure": true,
             "content": {
               "application/json": {
                 "schema": {

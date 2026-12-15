@@ -13,7 +13,7 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 // TestGolden formats a file with one case per rule, and checks that the
-// result is stable under both slopapi fmt and gofmt.
+// result is stable under both unswag fmt and gofmt.
 func TestGolden(t *testing.T) {
 	in, err := os.ReadFile("testdata/cases.input.go")
 	if err != nil {
@@ -52,7 +52,7 @@ func checkStable(t *testing.T, formatted []byte) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(gofmted, formatted) {
-		t.Errorf("gofmt changes the output:\nslopapi:\n%s\ngofmt:\n%s", formatted, gofmted)
+		t.Errorf("gofmt changes the output:\nunswag:\n%s\ngofmt:\n%s", formatted, gofmted)
 	}
 }
 

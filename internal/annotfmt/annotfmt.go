@@ -24,7 +24,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/novelai/slopapi/internal/annot"
+	"github.com/novelai/unswag/internal/annot"
 )
 
 var tabRun = regexp.MustCompile("\t+")
@@ -135,7 +135,7 @@ func SourceReport(filename string, src []byte) ([]byte, []int, error) {
 	return out.Bytes(), unsettled, nil
 }
 
-// targetGroups returns the comment groups slopapi gen reads: operation
+// targetGroups returns the comment groups unswag gen reads: operation
 // blocks, the general info block (annot.GeneralGroups), and type comments
 // with @name or @Description. Other comments are left alone, even when they
 // contain "@" words.

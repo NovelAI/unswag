@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/novelai/slopapi/internal/gen"
-	"github.com/novelai/slopapi/internal/oas"
-	"github.com/novelai/slopapi/internal/render"
-	"github.com/novelai/slopapi/internal/swagger2"
+	"github.com/novelai/unswag/internal/gen"
+	"github.com/novelai/unswag/internal/oas"
+	"github.com/novelai/unswag/internal/render"
+	"github.com/novelai/unswag/internal/swagger2"
 )
 
 func runGen(args []string, stdout, stderr io.Writer) error {
@@ -45,7 +45,7 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if res.Operations == 0 {
-		fmt.Fprintf(stderr, "slopapi: warning: no operations found under %s (use -dirs for handlers outside it)\n", *dir)
+		fmt.Fprintf(stderr, "unswag: warning: no operations found under %s (use -dirs for handlers outside it)\n", *dir)
 	}
 	t0 := time.Now()
 	spec, err := oas.Encode(res.Doc)
@@ -77,7 +77,7 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 		// renders them at run time from openapi.json.
 		for _, old := range []string{"index.html", "app.js", "style.css"} {
 			if _, err := os.Stat(filepath.Join(*out, old)); err == nil {
-				fmt.Fprintf(stderr, "slopapi: note: %s is no longer generated (the page is rendered at run time); delete it\n", filepath.Join(*out, old))
+				fmt.Fprintf(stderr, "unswag: note: %s is no longer generated (the page is rendered at run time); delete it\n", filepath.Join(*out, old))
 			}
 		}
 	}

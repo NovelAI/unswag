@@ -8,13 +8,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/novelai/slopapi/internal/gen"
-	"github.com/novelai/slopapi/internal/migrate"
+	"github.com/novelai/unswag/internal/gen"
+	"github.com/novelai/unswag/internal/migrate"
 )
 
 func runMigrate(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] != "swag" {
-		fmt.Fprintln(stderr, "usage: slopapi migrate swag [-d dir] [-dirs dirs] [-n] [-compare swagger.json] [-exclude-tags tags] [-collection-format format]")
+		fmt.Fprintln(stderr, "usage: unswag migrate swag [-d dir] [-dirs dirs] [-n] [-compare swagger.json] [-exclude-tags tags] [-collection-format format]")
 		return exitError(2)
 	}
 	fs := flag.NewFlagSet("migrate swag", flag.ContinueOnError)
@@ -76,7 +76,7 @@ func runMigrate(args []string, stdout, stderr io.Writer) error {
 	}
 	res, err := gen.Generate(gen.Config{Dir: *dir, Dirs: more, ExcludeTags: exclude})
 	if err != nil {
-		fmt.Fprintln(stderr, "slopapi gen still reports these problems; fix them by hand:")
+		fmt.Fprintln(stderr, "unswag gen still reports these problems; fix them by hand:")
 		printErr(stderr, err)
 		return exitError(1)
 	}

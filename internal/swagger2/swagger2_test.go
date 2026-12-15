@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 // TestConvertSchemas writes the cases the end-to-end tests do not reach:
@@ -60,7 +60,7 @@ func TestConvertSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := v.Definitions
-	if d["Lone"]["enum"] != nil || fmt.Sprint(d["Lone"]["x-slopapi-enum"]) != "[<]" {
+	if d["Lone"]["enum"] != nil || fmt.Sprint(d["Lone"]["x-unswag-enum"]) != "[<]" {
 		t.Errorf("Lone: %v", d["Lone"])
 	}
 	if fmt.Sprint(d["Choice"]["enum"]) != "[a b]" || fmt.Sprint(d["Choice"]["x-enum-varnames"]) != "[ChoiceA ChoiceB]" {

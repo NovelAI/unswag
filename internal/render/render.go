@@ -21,7 +21,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 // StyleCSS and AppJS are the page's stylesheet and script, served next to
@@ -159,7 +159,7 @@ func (r *renderer) page() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="slopapi">
+<meta name="generator" content="unswag">
 <title>`, title, ` `, esc(d.Info.Version), `</title>
 <link rel="stylesheet" href="style.css">
 <link rel="alternate" type="application/openapi+json" href="openapi.json" title="OpenAPI 3.1 document">

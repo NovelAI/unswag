@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 // TestAppJS runs the Node tests for app.js's request building, examples and

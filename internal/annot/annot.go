@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 var statusCode = regexp.MustCompile(`^[1-5][0-9][0-9]$`)
@@ -226,7 +226,7 @@ func GeneralGroups(f *ast.File) ([]*ast.CommentGroup, bool) {
 
 // generalLike reports whether an unknown key looks like a general key: a
 // near misspelling (@lisence.name), a general key with a suffix
-// (@hostname), a dotted key, or a swag general key slopapi does not take
+// (@hostname), a dotted key, or a swag general key unswag does not take
 // (@accept, @produce, @query.collection.format, @x-...). A free-text
 // comment such as "// @someone wrote this" does not.
 func generalLike(key string) bool {
@@ -246,7 +246,7 @@ func generalLike(key string) bool {
 }
 
 // NoSpaceLines returns the lines of cg written as //@Key, without the space
-// slopapi requires after //, whose key slopapi knows. swag reads them; they
+// unswag requires after //, whose key unswag knows. swag reads them; they
 // are reported rather than ignored.
 func NoSpaceLines(fset *token.FileSet, cg *ast.CommentGroup) []Line {
 	if cg == nil {

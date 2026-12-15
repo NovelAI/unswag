@@ -1,4 +1,4 @@
-// Package api has one type per encoding/json rule that slopapi follows. The
+// Package api has one type per encoding/json rule that unswag follows. The
 // test validates real encoding/json output against the generated schemas.
 package api
 

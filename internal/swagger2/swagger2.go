@@ -1,5 +1,5 @@
 // Package swagger2 writes the Swagger 2.0 form of an OpenAPI 3.1 document
-// that slopapi gen built, for tools that read only Swagger 2.0, such as
+// that unswag gen built, for tools that read only Swagger 2.0, such as
 // go-swagger.
 //
 // The output follows swag where swag's choices are what such tools expect:
@@ -27,7 +27,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/novelai/slopapi/internal/oas"
+	"github.com/novelai/unswag/internal/oas"
 )
 
 type document struct {
@@ -75,7 +75,7 @@ type simple struct {
 	EnumVarNames     []string `json:"x-enum-varnames,omitempty"`
 	Example          any      `json:"x-example,omitempty"`
 	// Values holds an enum that go-swagger cannot name (see setEnum).
-	Values []any `json:"x-slopapi-enum,omitempty"`
+	Values []any `json:"x-unswag-enum,omitempty"`
 }
 
 type parameter struct {
@@ -96,7 +96,7 @@ type response struct {
 	Description string             `json:"description"`
 	Schema      *schema            `json:"schema,omitempty"`
 	Headers     map[string]*header `json:"headers,omitempty"`
-	Failure     bool               `json:"x-slopapi-failure,omitempty"`
+	Failure     bool               `json:"x-unswag-failure,omitempty"`
 }
 
 type schema struct {
@@ -120,7 +120,7 @@ type schema struct {
 	MinItems             *int        `json:"minItems,omitempty"`
 	Nullable             bool        `json:"x-nullable,omitempty"`
 	EnumVarNames         []string    `json:"x-enum-varnames,omitempty"`
-	Values               []any       `json:"x-slopapi-enum,omitempty"`
+	Values               []any       `json:"x-unswag-enum,omitempty"`
 }
 
 // properties keeps the order of the OpenAPI 3.1 document.
@@ -232,7 +232,7 @@ func Convert(doc *oas.Document) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// servers sets host, basePath and schemes. slopapi writes one server per
+// servers sets host, basePath and schemes. unswag writes one server per
 // scheme for the same host and base path, or a single base path.
 func (c *converter) servers(out *document) {
 	for i, s := range c.doc.Servers {
@@ -637,7 +637,7 @@ func (c *converter) schema(ptr string, s *oas.Schema) *schema {
 
 // setEnum returns the enum and its variable names for the Swagger 2.0
 // document, or, when go-swagger could not name the constants, the values to
-// write as x-slopapi-enum instead. go-swagger names an enum constant after
+// write as x-unswag-enum instead. go-swagger names an enum constant after
 // the value's letters and digits, so values that differ only in other
 // characters ("<" and ">") give constants of the same name, which do not
 // compile.
@@ -666,7 +666,7 @@ func setEnum(s *oas.Schema) (enum []any, names []string, values []any) {
 }
 
 // withEnumNote is enumNote for a parameter or header whose enum (or whose
-// items' enum) is written as x-slopapi-enum.
+// items' enum) is written as x-unswag-enum.
 func withEnumNote(desc string, sm *simple) string {
 	switch {
 	case sm.Values != nil:
@@ -677,7 +677,7 @@ func withEnumNote(desc string, sm *simple) string {
 	return desc
 }
 
-// enumNote adds the values of an enum written as x-slopapi-enum to a
+// enumNote adds the values of an enum written as x-unswag-enum to a
 // description, for readers of the document.
 func enumNote(desc string, values []any) string {
 	parts := make([]string, len(values))

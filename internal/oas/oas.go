@@ -1,4 +1,4 @@
-// Package oas is the subset of the OpenAPI 3.1 document model that slopapi
+// Package oas is the subset of the OpenAPI 3.1 document model that unswag
 // emits and reads. Field order in the structs is the key order in the output.
 package oas
 
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Version is the OpenAPI version slopapi emits.
+// Version is the OpenAPI version unswag emits.
 const Version = "3.1.0"
 
 type Document struct {
@@ -62,7 +62,7 @@ type Tag struct {
 }
 
 // Paths maps a path template to its operations. encoding/json sorts map keys,
-// which gives the deterministic lexicographic order slopapi promises.
+// which gives the deterministic lexicographic order unswag promises.
 type Paths map[string]*PathItem
 
 type PathItem struct {
@@ -145,7 +145,7 @@ type Response struct {
 	Description string `json:"description"`
 	// Failure marks a "default" response documented with @Failure: it
 	// describes errors only, so clients do not decode it as success.
-	Failure bool                  `json:"x-slopapi-failure,omitempty"`
+	Failure bool                  `json:"x-unswag-failure,omitempty"`
 	Headers map[string]*Header    `json:"headers,omitempty"`
 	Content map[string]*MediaType `json:"content,omitempty"`
 }
@@ -157,7 +157,7 @@ type Header struct {
 
 type MediaType struct {
 	Schema *Schema `json:"schema,omitempty"`
-	// Encoding describes form fields; slopapi writes only
+	// Encoding describes form fields; unswag writes only
 	// {style: form, explode: false}, a comma-separated array field.
 	Encoding map[string]*Encoding `json:"encoding,omitempty"`
 }

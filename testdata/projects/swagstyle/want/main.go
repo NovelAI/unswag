@@ -1,5 +1,5 @@
 // Package main is written the way swag accepts it, aliases included, to test
-// `slopapi migrate swag`.
+// `unswag migrate swag`.
 package main
 
 import "net/http"

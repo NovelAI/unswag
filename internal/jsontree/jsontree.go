@@ -14,6 +14,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 )
@@ -22,6 +23,10 @@ import (
 type Tree struct {
 	Root  map[string]any
 	order map[uintptr][]string
+	// alive holds every map whose order is recorded, so that its address,
+	// the key of order, cannot be reused by another map while the tree
+	// lives.
+	alive []map[string]any
 }
 
 // Keys returns the keys of m in document order when the tree recorded it,
@@ -41,6 +46,7 @@ func (t *Tree) Keys(m map[string]any) []string {
 // SetOrder records the key order of m, an object built after parsing.
 func (t *Tree) SetOrder(m map[string]any, keys []string) {
 	t.order[id(m)] = keys
+	t.alive = append(t.alive, m)
 }
 
 func id(m map[string]any) uintptr { return reflect.ValueOf(m).Pointer() }
@@ -55,7 +61,9 @@ var methods = []string{"get", "put", "post", "delete", "options", "head", "patch
 // Parse parses a document whose root is an object. keep may be nil.
 func Parse(data []byte, keep KeepOp) (*Tree, error) {
 	t := &Tree{order: map[uintptr][]string{}}
-	p := &parser{t: t, dec: jsontext.NewDecoder(bytes.NewReader(data)), keep: keep}
+	// Like encoding/json: a repeated key keeps its last value, and invalid
+	// UTF-8 becomes U+FFFD.
+	p := &parser{t: t, dec: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)), keep: keep}
 	root, err := p.value(nil)
 	if err != nil {
 		return nil, err
@@ -107,9 +115,8 @@ func (p *parser) value(path []string) (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				for oid, order := range v.order {
-					p.t.order[oid] = order
-				}
+				maps.Copy(p.t.order, v.order)
+				p.t.alive = append(p.t.alive, v.alive...)
 				m[k] = v.Root
 				continue
 			}
@@ -117,7 +124,7 @@ func (p *parser) value(path []string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if ordered {
+			if _, dup := m[k]; ordered && !dup {
 				keys = append(keys, k)
 			}
 			m[k] = v
@@ -126,7 +133,7 @@ func (p *parser) value(path []string) (any, error) {
 			return nil, err
 		}
 		if ordered {
-			p.t.order[id(m)] = keys
+			p.t.SetOrder(m, keys)
 		}
 		return m, nil
 	case '[':
@@ -158,10 +165,9 @@ func (p *parser) value(path []string) (any, error) {
 	}
 	switch raw.Kind() {
 	case '"':
-		b, err := jsontext.AppendUnquote(nil, raw)
-		if err != nil {
-			return nil, err
-		}
+		// Invalid UTF-8 is already U+FFFD here (AllowInvalidUTF8); the
+		// error AppendUnquote still reports for it is not a failure.
+		b, _ := jsontext.AppendUnquote(nil, raw)
 		return string(b), nil
 	case '0':
 		return json.Number(raw), nil

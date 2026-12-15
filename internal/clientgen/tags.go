@@ -29,7 +29,9 @@ func PruneSchemas(t *jsontree.Tree) {
 	paths := obj(doc["paths"])
 	for p, raw := range paths {
 		item := obj(raw)
-		if !slices.ContainsFunc([]string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}, func(m string) bool { return item[m] != nil }) {
+		// A path item that refers elsewhere has no operations of its own;
+		// it stays for the later steps to report.
+		if item["$ref"] == nil && !slices.ContainsFunc([]string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}, func(m string) bool { return item[m] != nil }) {
 			delete(paths, p)
 		}
 	}
@@ -38,6 +40,7 @@ func PruneSchemas(t *jsontree.Tree) {
 		schemas, prefix = defs, "#/definitions/"
 	}
 	keep := map[string]bool{}
+	seenGlobal := map[string]bool{}
 	var visit func(x any)
 	visit = func(x any) {
 		switch x := x.(type) {
@@ -46,6 +49,14 @@ func PruneSchemas(t *jsontree.Tree) {
 				if name, ok := strings.CutPrefix(ref, prefix); ok && !keep[name] {
 					keep[name] = true
 					visit(schemas[name])
+				}
+				// Swagger 2.0 global parameters and responses used by
+				// reference can use definitions too.
+				for _, g := range []string{"parameters", "responses"} {
+					if name, ok := strings.CutPrefix(ref, "#/"+g+"/"); ok && !seenGlobal[ref] {
+						seenGlobal[ref] = true
+						visit(obj(doc[g])[name])
+					}
 				}
 			}
 			for _, v := range x {
@@ -58,10 +69,6 @@ func PruneSchemas(t *jsontree.Tree) {
 		}
 	}
 	visit(doc["paths"])
-	// Swagger 2.0 parameters and responses used by reference can use
-	// definitions too.
-	visit(doc["parameters"])
-	visit(doc["responses"])
 	for name := range schemas {
 		if !keep[name] {
 			delete(schemas, name)

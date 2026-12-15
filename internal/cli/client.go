@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 	pkg := fs.String("package", "", "Go package name (default: base name of -o)")
 	timings := fs.Bool("timings", false, "print per-phase timings to stderr")
 	cpuprofile := fs.String("cpuprofile", "", "write a CPU profile to `file`")
+	openapiOut := fs.String("openapi-out", "", "with a Swagger 2.0 -spec, also write its OpenAPI 3.1 form to `file`, which error pointers refer to")
 	var tags listFlag
 	fs.Var(&tags, "tags", "comma-separated `tags`: generate only the operations with one of them, and the schemas they use")
 	if err := fs.Parse(args); err != nil {
@@ -61,12 +63,25 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 		if err := swagger2.Upgrade(tree); err != nil {
 			return fmt.Errorf("%s: %v", *spec, err)
 		}
-		where = *spec + " (in its OpenAPI 3.1 form)"
+		where = *spec + " (in its OpenAPI 3.1 form; write it with -openapi-out)"
+		if *openapiOut != "" {
+			b, err := json.MarshalIndent(tree.Root, "", "  ")
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(*openapiOut, append(b, '\n'), 0o644); err != nil {
+				return err
+			}
+			where = *spec + " (in its OpenAPI 3.1 form, " + *openapiOut + ")"
+		}
 	}
 	if err := clientgen.ValidateTree(tree); err != nil {
 		return fmt.Errorf("%s: %v", where, err)
 	}
-	doc := oas.FromTree(tree)
+	doc, err := oas.FromTree(tree)
+	if err != nil {
+		return fmt.Errorf("%s: %v", where, err)
+	}
 	t.phase("decode", time.Since(t0))
 	name, err := pkgName(*pkg, *out)
 	if err != nil {

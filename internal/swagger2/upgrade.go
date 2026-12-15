@@ -51,6 +51,31 @@ type upgrader struct {
 	doc  map[string]any
 	t    *jsontree.Tree
 	errs []error
+	// defs holds converted definitions, so each is converted (and its
+	// errors reported) once; converting marks one in progress to catch
+	// allOf cycles.
+	defs       map[string]map[string]any
+	converting map[string]bool
+}
+
+// definition returns the converted definition name.
+func (u *upgrader) definition(name string) map[string]any {
+	if d, ok := u.defs[name]; ok {
+		return d
+	}
+	ptr := "#/definitions/" + esc(name)
+	if u.converting[name] {
+		u.bad(ptr, "allOf members refer back to %s", name)
+		return map[string]any{}
+	}
+	if u.defs == nil {
+		u.defs, u.converting = map[string]map[string]any{}, map[string]bool{}
+	}
+	u.converting[name] = true
+	d := u.schema(ptr, obj(u.doc["definitions"])[name])
+	delete(u.converting, name)
+	u.defs[name] = d
+	return d
 }
 
 func (u *upgrader) bad(ptr, format string, args ...any) {
@@ -100,7 +125,7 @@ func (u *upgrader) document() map[string]any {
 	if defs := obj(u.doc["definitions"]); len(defs) > 0 {
 		schemas := map[string]any{}
 		for _, name := range sortedKeys(defs) {
-			schemas[name] = u.schema("#/definitions/"+esc(name), defs[name])
+			schemas[name] = u.definition(name)
 		}
 		components["schemas"] = schemas
 	}
@@ -118,8 +143,14 @@ func (u *upgrader) document() map[string]any {
 	}
 	paths := map[string]any{}
 	for _, p := range sortedKeys(obj(u.doc["paths"])) {
+		if strings.HasPrefix(p, "x-") {
+			continue // a vendor extension, not a path
+		}
 		pp := "#/paths/" + esc(p)
 		item := obj(obj(u.doc["paths"])[p])
+		if _, ok := item["trace"]; ok {
+			u.bad(pp+"/trace", "Swagger 2.0 has no trace operations")
+		}
 		if ref, ok := item["$ref"]; ok {
 			u.bad(pp+"/$ref", "path item references are not supported, got %v", ref)
 			continue
@@ -204,6 +235,7 @@ func (u *upgrader) param(ptr string, raw any) (map[string]any, string) {
 		return p, ptr
 	}
 	name, local := strings.CutPrefix(ref, "#/parameters/")
+	name = unescapeRef(name)
 	target := obj(obj(u.doc["parameters"])[name])
 	if !local || target == nil {
 		u.bad(ptr+"/$ref", "no parameter %q", ref)
@@ -266,7 +298,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		case "body":
 			body := map[string]any{"content": map[string]any{}}
 			schema := u.schema(e.ptr+"/schema", e.p["schema"])
-			for _, m := range consumes {
+			for _, m := range mediaFor(schema, consumes) {
 				body["content"].(map[string]any)[m] = map[string]any{"schema": schema}
 			}
 			if v, ok := e.p["description"]; ok {
@@ -296,7 +328,8 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		for _, e := range form {
 			name, _ := e.p["name"].(string)
 			s := u.simpleSchema(e.ptr, e.p)
-			if e.p["type"] == "file" {
+			files := e.p["type"] == "file" || (e.p["type"] == "array" && obj(e.p["items"])["type"] == "file")
+			if files {
 				multipart = true
 			}
 			if d, ok := e.p["description"]; ok {
@@ -307,7 +340,9 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 			if e.p["required"] == true {
 				required = append(required, name)
 			}
-			if e.p["type"] == "array" {
+			// Files are one part each, whatever collectionFormat says
+			// (swag writes csv for []file).
+			if e.p["type"] == "array" && !files {
 				switch cf, _ := e.p["collectionFormat"].(string); cf {
 				case "", "csv":
 					encoding[name] = map[string]any{"style": "form", "explode": false}
@@ -322,9 +357,14 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		if len(required) > 0 {
 			schema["required"] = required
 		}
-		mt := "application/x-www-form-urlencoded"
+		// The declared spelling, with any parameters, is what is sent.
+		want := "application/x-www-form-urlencoded"
 		if multipart {
-			mt = "multipart/form-data"
+			want = "multipart/form-data"
+		}
+		mt := want
+		if i := slices.IndexFunc(consumes, func(m string) bool { return baseMime(m) == want }); i >= 0 {
+			mt = consumes[i]
 		}
 		media := map[string]any{"schema": schema}
 		if len(encoding) > 0 {
@@ -348,6 +388,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		r := obj(obj(op["responses"])[code])
 		if ref, ok := r["$ref"].(string); ok {
 			name, local := strings.CutPrefix(ref, "#/responses/")
+			name = unescapeRef(name)
 			target := obj(obj(u.doc["responses"])[name])
 			if !local || target == nil {
 				u.bad(rp+"/$ref", "no response %q", ref)
@@ -359,6 +400,11 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		if resp["description"] == nil {
 			resp["description"] = ""
 		}
+		// default describes errors when the operation lists a success, as
+		// go-swagger reads it.
+		if code == "default" && hasSuccess(obj(op["responses"])) {
+			resp["x-slopapi-failure"] = true
+		}
 		if raw, ok := r["schema"]; ok {
 			var schema map[string]any
 			if obj(raw)["type"] == "file" {
@@ -367,7 +413,7 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 				schema = u.schema(rp+"/schema", raw)
 			}
 			content := map[string]any{}
-			for _, m := range produces {
+			for _, m := range mediaFor(schema, produces) {
 				content[m] = map[string]any{"schema": schema}
 			}
 			resp["content"] = content
@@ -392,6 +438,51 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 		responses[code] = resp
 	}
 	out["responses"] = responses
+	return out
+}
+
+func hasSuccess(responses map[string]any) bool {
+	for code := range responses {
+		if len(code) == 3 && code[0] == '2' {
+			return true
+		}
+	}
+	return false
+}
+
+// mediaFor picks the media types of declared (an operation's consumes or
+// produces) that fit a schema, since Swagger 2.0 lists them per operation,
+// not per body: bytes take the non-JSON types (application/octet-stream if
+// none), an object or array the JSON ones, with */* read as JSON, and a
+// string any type.
+func mediaFor(schema map[string]any, declared []string) []string {
+	binary := schema["contentMediaType"] != nil && schema["type"] == "string"
+	var out []string
+	switch {
+	case binary:
+		for _, m := range declared {
+			if !isJSONMedia(m) && baseMime(m) != "*/*" {
+				out = append(out, m)
+			}
+		}
+		if len(out) == 0 {
+			out = []string{"application/octet-stream"}
+		}
+	case schema["type"] == "string":
+		out = declared
+	default:
+		for _, m := range declared {
+			if isJSONMedia(m) {
+				out = append(out, m)
+			}
+		}
+		if len(out) == 0 && slices.ContainsFunc(declared, func(m string) bool { return baseMime(m) == "*/*" }) {
+			out = []string{"application/json"}
+		}
+		if len(out) == 0 {
+			out = declared
+		}
+	}
 	return out
 }
 
@@ -508,15 +599,12 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 	}
 	if ref, ok := s["$ref"].(string); ok {
 		name, local := strings.CutPrefix(ref, "#/definitions/")
+		name = unescapeRef(name)
 		if !local || obj(u.doc["definitions"])[name] == nil {
 			u.bad(ptr+"/$ref", "no definition %q", ref)
 			return map[string]any{}
 		}
-		out := map[string]any{"$ref": "#/components/schemas/" + name}
-		if s["x-nullable"] == true {
-			return map[string]any{"anyOf": []any{out, map[string]any{"type": "null"}}}
-		}
-		return out
+		return refTo(name, s["x-nullable"] == true, s["description"])
 	}
 	if members := arr(s["allOf"]); members != nil {
 		return u.allOf(ptr, s, members)
@@ -588,25 +676,32 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 // properties and required lists, with references resolved. A single member
 // with only a description beside it is that member.
 func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string]any {
-	if len(members) == 1 && len(obj(s["properties"])) == 0 {
-		out := u.schema(ptr+"/allOf/0", members[0])
-		if d, ok := s["description"]; ok && out["$ref"] == nil {
-			out["description"] = d
+	// A single member with only documentation beside it is that member:
+	// swag writes a described or nullable reference this way.
+	if len(members) == 1 && onlyDocs(s) {
+		m := obj(members[0])
+		if ref, ok := m["$ref"].(string); ok {
+			name, local := strings.CutPrefix(ref, "#/definitions/")
+			name = unescapeRef(name)
+			if !local || obj(u.doc["definitions"])[name] == nil {
+				u.bad(ptr+"/allOf/0/$ref", "no definition %q", ref)
+				return map[string]any{}
+			}
+			return refTo(name, s["x-nullable"] == true || m["x-nullable"] == true, s["description"])
 		}
-		return out
 	}
 	merged := map[string]any{"type": "object"}
 	props := map[string]any{}
 	var order []string
 	var required []any
-	addFrom := func(mptr string, m map[string]any) {
+	// A later member's property replaces an earlier one of the same name:
+	// swag writes Response{data=X} as allOf [Response, {data: X}].
+	addFrom := func(m map[string]any) {
 		for _, k := range u.t.Keys(obj(m["properties"])) {
-			if _, dup := props[k]; dup {
-				u.bad(mptr+"/properties/"+esc(k), "property %s is defined by two allOf members", k)
-				continue
+			if _, dup := props[k]; !dup {
+				order = append(order, k)
 			}
 			props[k] = obj(m["properties"])[k]
-			order = append(order, k)
 		}
 		for _, r := range arr(m["required"]) {
 			if !slices.Contains(required, r) {
@@ -618,20 +713,25 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 		mptr := fmt.Sprintf("%s/allOf/%d", ptr, i)
 		m := u.schema(mptr, raw)
 		for range 16 {
+			if x, ok := nullableMember(m); ok {
+				m = x
+				continue
+			}
 			ref, ok := m["$ref"].(string)
 			if !ok {
 				break
 			}
-			name := strings.TrimPrefix(ref, "#/components/schemas/")
-			m = u.schema("#/definitions/"+esc(name), obj(u.doc["definitions"])[name])
+			m = u.definition(strings.TrimPrefix(ref, "#/components/schemas/"))
 		}
-		if t, ok := m["type"]; ok && t != "object" {
+		if t, ok := m["type"]; ok && t != "object" && !slices.Equal(arr(t), []any{"object", "null"}) {
 			u.bad(mptr, "an allOf member must be an object, got type %v", t)
 		}
-		addFrom(mptr, m)
+		if m["additionalProperties"] != nil && m["properties"] == nil {
+			u.bad(mptr, "an allOf member that is a map cannot be merged into an object")
+		}
+		addFrom(m)
 	}
-	own := u.schema(ptr, withoutAllOf(s))
-	addFrom(ptr, own)
+	addFrom(u.schema(ptr, withoutAllOf(s)))
 	u.t.SetOrder(props, order)
 	merged["properties"] = props
 	if len(required) > 0 {
@@ -642,7 +742,52 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 			merged[k] = v
 		}
 	}
+	if s["x-nullable"] == true {
+		nullType(merged)
+	}
 	return merged
+}
+
+// refTo is a reference to definition name, nullable or with a description.
+// OpenAPI 3.1 keeps a description beside $ref.
+func refTo(name string, nullable bool, description any) map[string]any {
+	out := map[string]any{"$ref": "#/components/schemas/" + name}
+	if nullable {
+		out = map[string]any{"anyOf": []any{out, map[string]any{"type": "null"}}}
+	}
+	if description != nil {
+		out["description"] = description
+	}
+	return out
+}
+
+// onlyDocs reports whether s has nothing beside allOf but documentation and
+// nullability.
+func onlyDocs(s map[string]any) bool {
+	for k := range s {
+		switch k {
+		case "allOf", "description", "title", "x-nullable", "readOnly", "example":
+		default:
+			if !strings.HasPrefix(k, "x-") {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// nullableMember returns X for a converted anyOf [X, {type: null}].
+func nullableMember(m map[string]any) (map[string]any, bool) {
+	alts := arr(m["anyOf"])
+	if len(alts) != 2 {
+		return nil, false
+	}
+	for i, a := range alts {
+		if t, ok := obj(a)["type"]; ok && t == "null" {
+			return obj(alts[1-i]), true
+		}
+	}
+	return nil, false
 }
 
 func withoutAllOf(s map[string]any) map[string]any {

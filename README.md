@@ -149,12 +149,16 @@ The generator reads the subset of OpenAPI 3.1 that `slopapi gen` writes. Before 
 
 - turns a body parameter into the request body under each `consumes` type, and `formData` parameters into an object body (multipart when a field is a file);
 - maps `collectionFormat: csv` on a query or form array to one comma-separated value and `multi` to repeated values; `csv` is the only format of a path or header array, and other formats are errors;
-- writes a response schema under each `produces` type, and a `type: file` response as bytes;
-- turns `x-nullable` into a null type, `format: byte` into base64, `type: file` and `format: binary` into bytes, and merges the properties of `allOf` members into one object;
+- writes a response schema under the `produces` types that fit it, since Swagger 2.0 lists them per operation: a file (`type: file`, `format: binary`) under the non-JSON types, or `application/octet-stream` when there are none, an object or array under the JSON types, with `*/*` read as JSON, and a string under every type; a binary body parameter likewise takes the non-JSON `consumes` types;
+- reads `default` as an error response when the operation also lists a 2xx response, as go-swagger does, and as the success for any status otherwise;
+- turns `x-nullable` into a null type, `format: byte` into base64, `type: file` and `format: binary` into bytes, and merges the properties of `allOf` members into one object, a later member's property replacing an earlier one of the same name (swag writes `Response{data=X}` this way); an `allOf` with a single reference and only a description or `x-nullable` beside it stays that reference;
+- sends each file of a form file array as its own part, whatever its `collectionFormat`;
 - inlines global parameters and responses used by `$ref`, and lets operation parameters override path-level ones;
 - names an operation without `operationId` after its method and path, as go-swagger does: `GET /pets/{id}` becomes `GetPetsID`.
 
-`discriminator` and references outside the document are errors. Media types with parameters (`application/json;charset=utf-8`) count as their base type, and requests send them as written.
+`discriminator`, references outside the document or to a missing definition, parameter or response, path item references, `allOf` members that refer back to the schema, collection formats other than `csv` and `multi`, and `trace` operations are errors. Vendor extensions under `paths` are ignored. Media types with parameters (`application/json;charset=utf-8`) count as their base type, and requests, form bodies included, send them as written.
+
+A conversion error names a JSON pointer in the Swagger 2.0 document. A later error, from the checks that apply to every document, names one in the converted OpenAPI 3.1 document; `-openapi-out file` writes that document so the pointer can be followed. A field of the wrong JSON type, such as `"required": "true"`, is an error in either form.
 
 ## Migrating from swag
 

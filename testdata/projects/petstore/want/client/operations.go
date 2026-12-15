@@ -26,12 +26,12 @@ func (c *Client) Login(ctx context.Context, p LoginParams, editors ...RequestEdi
 	form := newFormBody(false)
 	form.add("username", p.Body.Username)
 	form.add("password", p.Body.Password)
-	b, ct, err := form.finish()
+	b, _, err := form.finish()
 	if err != nil {
 		return nil, err
 	}
 	body = b
-	header.Set("Content-Type", ct)
+	header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := c.do(ctx, "POST", path, query, header, body, editors)
 	if err != nil {
 		return nil, err

@@ -957,7 +957,15 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 				}
 				g.emitParamSet(f, expr, fi.goType, add+strconv.Quote(fi.json)+", %s)", !fi.required)
 			}
-			f.p("%s\tb, ct, err := form.finish()\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n%s\theader.Set(\"Content-Type\", ct)\n", open, open, open, zero, open, open, open)
+			// multipart sends the type form.finish returns, which carries the
+			// boundary; a urlencoded form sends the declared type, with any
+			// parameters (charset).
+			multipart := baseMime(bodyMime) == "multipart/form-data"
+			ct, set := "ct", "ct"
+			if !multipart {
+				ct, set = "_", strconv.Quote(bodyMime)
+			}
+			f.p("%s\tb, %s, err := form.finish()\n%s\tif err != nil {\n%s\t\treturn %serr\n%s\t}\n%s\tbody = b\n%s\theader.Set(\"Content-Type\", %s)\n", open, ct, open, open, zero, open, open, open, set)
 		default:
 			f.p("%s\tbody = rawBody(%s)\n", open, ref)
 		}
@@ -1040,7 +1048,7 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 	case mode == "none" && (len(succ) == 0 || defaultEmpty):
 		f.p("\tif resp.StatusCode >= 200 && resp.StatusCode < 300 {\n\t\treturn nil\n\t}\n")
 	}
-	dec, err := g.errorDecoder(op)
+	dec, err := g.errorDecoder(name, op)
 	if err != nil {
 		return err
 	}
@@ -1111,7 +1119,7 @@ func (g *gen) emitParamSet(f *file, expr, goType, target string, optional bool) 
 // errorDecoder returns a func literal that decodes documented error bodies.
 // A "default" response is included even when it also describes success: it
 // covers every status not listed, errors included.
-func (g *gen) errorDecoder(op *oas.Operation) (string, error) {
+func (g *gen) errorDecoder(name string, op *oas.Operation) (string, error) {
 	byType := map[string][]string{}
 	var order []string
 	for _, code := range oas.SortedKeys(op.Responses) {
@@ -1123,7 +1131,9 @@ func (g *gen) errorDecoder(op *oas.Operation) (string, error) {
 		if m == "" || !isJSON(m) {
 			continue
 		}
-		t, err := g.goType(r.Content[m].Schema, "Error")
+		// An inline error body is named after the operation and status,
+		// like a success body, so its name does not depend on the others.
+		t, err := g.goType(r.Content[m].Schema, name+"Response"+strings.ToUpper(code[:1])+code[1:])
 		if err != nil {
 			return "", fmt.Errorf("response %s: %v", code, err)
 		}

@@ -579,7 +579,11 @@
           "maxItems": 10
         },
         "owner": {
-          "$ref": "#/definitions/models.Owner",
+          "allOf": [
+            {
+              "$ref": "#/definitions/models.Owner"
+            }
+          ],
           "description": "Owner is null until the pet is adopted."
         },
         "nickname": {

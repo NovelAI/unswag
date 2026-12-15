@@ -1,10 +1,9 @@
 package clientgen
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
+	"github.com/novelai/slopapi/internal/jsontree"
 	"regexp"
 	"slices"
 	"strconv"
@@ -18,17 +17,16 @@ import (
 // reported with its JSON pointer instead of being dropped or turned into
 // json.RawMessage.
 func Validate(spec []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(spec))
-	dec.UseNumber()
-	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil {
+	t, err := jsontree.Parse(spec, nil)
+	if err != nil {
 		return err
 	}
-	// More misses a stray ] or }; a second Decode must reach EOF.
-	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
-		return fmt.Errorf("data after the JSON document at offset %d", dec.InputOffset())
-	}
-	v := &validator{doc: doc}
+	return ValidateTree(t)
+}
+
+// ValidateTree is Validate for a parsed document.
+func ValidateTree(t *jsontree.Tree) error {
+	v := &validator{doc: t.Root}
 	v.document()
 	if len(v.errs) > 0 {
 		return fmt.Errorf("unsupported OpenAPI constructs:\n  %s", strings.Join(v.errs, "\n  "))

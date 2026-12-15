@@ -1,23 +1,16 @@
 package swagger2
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"github.com/novelai/slopapi/internal/jsontree"
 	"slices"
 	"strings"
 )
 
-// IsSwagger2 reports whether spec is a Swagger 2.0 document: a JSON object
-// whose "swagger" field is "2.0".
-func IsSwagger2(spec []byte) bool {
-	var head struct {
-		Swagger string `json:"swagger"`
-	}
-	return json.Unmarshal(spec, &head) == nil && head.Swagger == "2.0"
-}
+// IsSwagger2 reports whether t is a Swagger 2.0 document: its "swagger"
+// field is "2.0".
+func IsSwagger2(t *jsontree.Tree) bool { return t.Root["swagger"] == "2.0" }
 
 // Upgrade returns the OpenAPI 3.1 form of a Swagger 2.0 document, for the
 // client generator. It covers what client generation reads:
@@ -41,26 +34,22 @@ func IsSwagger2(spec []byte) bool {
 // What has no OpenAPI 3.1 equivalent the generator reads is an error naming
 // its JSON pointer in the Swagger 2.0 document: collection formats other
 // than csv and multi, discriminator, and references outside the document.
-func Upgrade(spec []byte) ([]byte, error) {
-	dec := json.NewDecoder(bytes.NewReader(spec))
-	dec.UseNumber()
-	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil {
-		return nil, err
-	}
-	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
-		return nil, fmt.Errorf("data after the JSON document at offset %d", dec.InputOffset())
-	}
-	u := &upgrader{doc: doc}
+//
+// It replaces t's root with the OpenAPI 3.1 document, in place, keeping the
+// document order of properties.
+func Upgrade(t *jsontree.Tree) error {
+	u := &upgrader{doc: t.Root, t: t}
 	out := u.document()
 	if len(u.errs) > 0 {
-		return nil, errors.Join(u.errs...)
+		return errors.Join(u.errs...)
 	}
-	return marshal(out)
+	t.Root = out
+	return nil
 }
 
 type upgrader struct {
 	doc  map[string]any
+	t    *jsontree.Tree
 	errs []error
 }
 
@@ -328,7 +317,8 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 				}
 			}
 		}
-		schema := map[string]any{"type": "object", "properties": orderedProps(order, props)}
+		u.t.SetOrder(props, order)
+		schema := map[string]any{"type": "object", "properties": props}
 		if len(required) > 0 {
 			schema["required"] = required
 		}
@@ -560,9 +550,11 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 	}
 	if props := obj(s["properties"]); props != nil {
 		conv := map[string]any{}
-		for _, k := range sortedKeys(props) {
+		keys := u.t.Keys(props)
+		for _, k := range keys {
 			conv[k] = u.schema(ptr+"/properties/"+esc(k), props[k])
 		}
+		u.t.SetOrder(conv, keys)
 		out["properties"] = conv
 		if out["type"] == nil {
 			out["type"] = "object"
@@ -605,13 +597,16 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 	}
 	merged := map[string]any{"type": "object"}
 	props := map[string]any{}
+	var order []string
 	var required []any
 	addFrom := func(mptr string, m map[string]any) {
-		for _, k := range sortedKeys(obj(m["properties"])) {
+		for _, k := range u.t.Keys(obj(m["properties"])) {
 			if _, dup := props[k]; dup {
 				u.bad(mptr+"/properties/"+esc(k), "property %s is defined by two allOf members", k)
+				continue
 			}
 			props[k] = obj(m["properties"])[k]
+			order = append(order, k)
 		}
 		for _, r := range arr(m["required"]) {
 			if !slices.Contains(required, r) {
@@ -637,6 +632,7 @@ func (u *upgrader) allOf(ptr string, s map[string]any, members []any) map[string
 	}
 	own := u.schema(ptr, withoutAllOf(s))
 	addFrom(ptr, own)
+	u.t.SetOrder(props, order)
 	merged["properties"] = props
 	if len(required) > 0 {
 		merged["required"] = required
@@ -657,22 +653,4 @@ func withoutAllOf(s map[string]any) map[string]any {
 		}
 	}
 	return c
-}
-
-// orderedProps keeps form fields in parameter order.
-func orderedProps(order []string, m map[string]any) json.RawMessage {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, k := range order {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		kb, _ := marshal(k)
-		vb, _ := marshal(m[k])
-		b.Write(kb)
-		b.WriteByte(':')
-		b.Write(vb)
-	}
-	b.WriteByte('}')
-	return b.Bytes()
 }

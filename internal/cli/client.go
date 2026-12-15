@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/novelai/slopapi/internal/clientgen"
+	"github.com/novelai/slopapi/internal/jsontree"
 	"github.com/novelai/slopapi/internal/oas"
 	"github.com/novelai/slopapi/internal/swagger2"
 )
@@ -41,28 +42,31 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	where := *spec
-	// -tags applies first, so a large document is converted and checked
-	// only for the operations kept.
+	// The document is parsed once; every step below works on the tree.
+	// With -tags, operations without one of them are skipped while parsing.
+	var keep jsontree.KeepOp
 	if len(tags) > 0 {
-		if data, err = clientgen.KeepTags(data, tags); err != nil {
-			return fmt.Errorf("%s: %v", *spec, err)
-		}
+		keep = clientgen.KeepTags(tags)
 	}
-	if swagger2.IsSwagger2(data) {
+	tree, err := jsontree.Parse(data, keep)
+	if err != nil {
+		return fmt.Errorf("%s: %v", *spec, err)
+	}
+	if len(tags) > 0 {
+		clientgen.PruneSchemas(tree)
+	}
+	where := *spec
+	if swagger2.IsSwagger2(tree) {
 		// Errors from here on name pointers in the OpenAPI 3.1 form.
-		if data, err = swagger2.Upgrade(data); err != nil {
+		if err := swagger2.Upgrade(tree); err != nil {
 			return fmt.Errorf("%s: %v", *spec, err)
 		}
 		where = *spec + " (in its OpenAPI 3.1 form)"
 	}
-	if err := clientgen.Validate(data); err != nil {
+	if err := clientgen.ValidateTree(tree); err != nil {
 		return fmt.Errorf("%s: %v", where, err)
 	}
-	doc, err := oas.Decode(data)
-	if err != nil {
-		return fmt.Errorf("%s: %v", *spec, err)
-	}
+	doc := oas.FromTree(tree)
 	t.phase("decode", time.Since(t0))
 	name, err := pkgName(*pkg, *out)
 	if err != nil {

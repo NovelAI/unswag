@@ -33,7 +33,10 @@
             "type": "integer",
             "format": "int64"
           }
-        }
+        },
+        "required": [
+          "n"
+        ]
       },
       "example_com_shared_models.Pet": {
         "type": "object",
@@ -42,7 +45,10 @@
           "name": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "name"
+        ]
       },
       "example_com_svc_models.Pet": {
         "type": "object",
@@ -51,7 +57,10 @@
           "legs": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "legs"
+        ]
       },
       "forked.Value": {
         "type": "object",
@@ -60,7 +69,10 @@
           "fromFork": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "fromFork"
+        ]
       },
       "lib.Thing": {
         "type": "object",
@@ -69,7 +81,10 @@
           "corp": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "corp"
+        ]
       },
       "repl.Item": {
         "type": "object",
@@ -78,7 +93,10 @@
           "sku": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "sku"
+        ]
       },
       "svc.Everything": {
         "type": "object",
@@ -109,7 +127,16 @@
             "format": "uuid",
             "description": "ID is a known type under a major version path."
           }
-        }
+        },
+        "required": [
+          "shared",
+          "local",
+          "item",
+          "value",
+          "corp",
+          "fork",
+          "id"
+        ]
       }
     }
   }

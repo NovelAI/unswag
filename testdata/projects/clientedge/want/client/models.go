@@ -5,6 +5,9 @@ package edgeclient
 // Echo reports what the server received.
 type Echo struct {
 	Values map[string]string `json:"values"`
+	// Note has no omitempty, so encoding/json always writes it, but Echo is
+	// also a request body (POST /either), so it stays optional.
+	Note *string `json:"note,omitzero"`
 }
 
 // Node is a linked list. Next is required, so the client breaks the cycle

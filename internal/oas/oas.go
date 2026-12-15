@@ -182,27 +182,31 @@ type SecurityScheme struct {
 
 // Schema is a JSON Schema 2020-12 subset.
 type Schema struct {
-	Ref                  string      `json:"$ref,omitempty"`
-	Type                 Types       `json:"type,omitempty"`
-	Format               string      `json:"format,omitempty"`
-	ContentEncoding      string      `json:"contentEncoding,omitempty"`
-	ContentMediaType     string      `json:"contentMediaType,omitempty"`
-	Description          string      `json:"description,omitempty"`
-	Properties           *Properties `json:"properties,omitempty"`
-	Required             []string    `json:"required,omitempty"`
-	Items                *Schema     `json:"items,omitempty"`
-	AdditionalProperties *Schema     `json:"additionalProperties,omitempty"`
-	AnyOf                []*Schema   `json:"anyOf,omitempty"`
-	Enum                 []any       `json:"enum,omitempty"`
-	Default              any         `json:"default,omitempty"`
-	Examples             []any       `json:"examples,omitempty"`
-	Minimum              *float64    `json:"minimum,omitempty"`
-	Maximum              *float64    `json:"maximum,omitempty"`
-	MinLength            *int        `json:"minLength,omitempty"`
-	MaxLength            *int        `json:"maxLength,omitempty"`
-	MinItems             *int        `json:"minItems,omitempty"`
-	MaxItems             *int        `json:"maxItems,omitempty"`
-	EnumVarNames         []string    `json:"x-enum-varnames,omitempty"`
+	Ref              string      `json:"$ref,omitempty"`
+	Type             Types       `json:"type,omitempty"`
+	Format           string      `json:"format,omitempty"`
+	ContentEncoding  string      `json:"contentEncoding,omitempty"`
+	ContentMediaType string      `json:"contentMediaType,omitempty"`
+	Description      string      `json:"description,omitempty"`
+	Properties       *Properties `json:"properties,omitempty"`
+	Required         []string    `json:"required,omitempty"`
+	// Present lists the properties encoding/json always writes (no
+	// omitempty or omitzero, not promoted through an embedded pointer).
+	// gen sets it; it is not part of the document.
+	Present              []string  `json:"-"`
+	Items                *Schema   `json:"items,omitempty"`
+	AdditionalProperties *Schema   `json:"additionalProperties,omitempty"`
+	AnyOf                []*Schema `json:"anyOf,omitempty"`
+	Enum                 []any     `json:"enum,omitempty"`
+	Default              any       `json:"default,omitempty"`
+	Examples             []any     `json:"examples,omitempty"`
+	Minimum              *float64  `json:"minimum,omitempty"`
+	Maximum              *float64  `json:"maximum,omitempty"`
+	MinLength            *int      `json:"minLength,omitempty"`
+	MaxLength            *int      `json:"maxLength,omitempty"`
+	MinItems             *int      `json:"minItems,omitempty"`
+	MaxItems             *int      `json:"maxItems,omitempty"`
+	EnumVarNames         []string  `json:"x-enum-varnames,omitempty"`
 }
 
 // RefName returns the component name of a local $ref, or "".

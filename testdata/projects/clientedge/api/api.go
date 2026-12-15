@@ -35,6 +35,9 @@ var _ = time.RFC3339
 // Echo reports what the server received.
 type Echo struct {
 	Values map[string]string `json:"values" validate:"required"`
+	// Note has no omitempty, so encoding/json always writes it, but Echo is
+	// also a request body (POST /either), so it stays optional.
+	Note string `json:"note"`
 }
 
 func echo(w http.ResponseWriter, values map[string]string) {

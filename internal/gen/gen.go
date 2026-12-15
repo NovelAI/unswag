@@ -199,6 +199,7 @@ func Generate(cfg Config) (*Result, error) {
 		}
 		doc.Components.Schemas = comps
 	}
+	requirePresent(doc)
 	timing("build", time.Since(t0))
 	n := 0
 	for _, item := range doc.Paths {
@@ -209,6 +210,82 @@ func Generate(cfg Config) (*Result, error) {
 		}
 	}
 	return &Result{Doc: doc, Operations: n, GoCommands: loader.GoCommands}, nil
+}
+
+// requirePresent marks as required the properties encoding/json always
+// writes (schema.Present), in the schemas that only responses use. A schema
+// a request can reach keeps the validate and binding rule, since the server
+// accepts those properties missing.
+func requirePresent(doc *oas.Document) {
+	var comps map[string]*oas.Schema
+	if doc.Components != nil {
+		comps = doc.Components.Schemas
+	}
+	walk := func(s *oas.Schema, seen map[*oas.Schema]bool, visit func(*oas.Schema)) {
+		var rec func(*oas.Schema)
+		rec = func(s *oas.Schema) {
+			if s == nil || seen[s] {
+				return
+			}
+			seen[s] = true
+			visit(s)
+			if n := s.RefName(); n != "" {
+				rec(comps[n])
+			}
+			if s.Properties != nil {
+				for _, k := range s.Properties.Keys {
+					rec(s.Properties.Map[k])
+				}
+			}
+			rec(s.Items)
+			rec(s.AdditionalProperties)
+			for _, a := range s.AnyOf {
+				rec(a)
+			}
+		}
+		rec(s)
+	}
+	request := map[*oas.Schema]bool{}
+	for _, item := range doc.Paths {
+		for _, m := range oas.Methods {
+			op := *item.Op(m)
+			if op == nil {
+				continue
+			}
+			for _, p := range op.Parameters {
+				walk(p.Schema, request, func(*oas.Schema) {})
+			}
+			if op.RequestBody != nil {
+				for _, mt := range op.RequestBody.Content {
+					walk(mt.Schema, request, func(*oas.Schema) {})
+				}
+			}
+		}
+	}
+	mark := func(s *oas.Schema) {
+		if request[s] || len(s.Present) == 0 || s.Properties == nil {
+			return
+		}
+		var req []string
+		for _, k := range s.Properties.Keys {
+			if slices.Contains(s.Required, k) || slices.Contains(s.Present, k) {
+				req = append(req, k)
+			}
+		}
+		s.Required = req
+	}
+	done := map[*oas.Schema]bool{}
+	for _, item := range doc.Paths {
+		for _, m := range oas.Methods {
+			if op := *item.Op(m); op != nil {
+				for _, code := range oas.SortedKeys(op.Responses) {
+					for _, mt := range op.Responses[code].Content {
+						walk(mt.Schema, done, mark)
+					}
+				}
+			}
+		}
+	}
 }
 
 // scan reads every Go file under dirs and returns the directories whose files

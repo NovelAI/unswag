@@ -286,6 +286,18 @@ type FormIn struct {
 	Levels []*FormLevel `json:"levels"`
 }
 
+// NilEmbedHolder promotes inner through an embedded pointer, which
+// encoding/json skips when it is nil, so inner is not always written; own is.
+type NilEmbedHolder struct {
+	*NilInner
+	Own string `json:"own"`
+}
+
+// NilInner is embedded by pointer in NilEmbedHolder.
+type NilInner struct {
+	Inner string `json:"inner"`
+}
+
 // All reaches every case.
 type All struct {
 	hidden
@@ -343,19 +355,20 @@ type All struct {
 	Quoted       string       `json:"quoted,omitempty" validate:"omitempty,oneof='a b' c"`
 	Amp          string       `json:"a&b,omitempty"`
 
-	Num        NumJSON       `json:"num,string"`
-	NumP       *NumJSON      `json:"numP,string"`
-	PtrNum     PtrNum        `json:"ptrNum,string"`
-	PtrNumP    *PtrNum       `json:"ptrNumP,string"`
-	Seven      Seven         `json:"seven"`
-	Sevens     []Seven       `json:"sevens"`
-	SevenAlias []SevenAlias  `json:"sevenAlias"`
-	Flattened  Flat          `json:",embed"`
-	Bound      string        `json:"bound,omitempty" binding:"omitempty,oneof=x y"`
-	Shadowed   shadow.Holder `json:"shadowed"`
-	AliasBytes []ByteAlias   `json:"aliasBytes"`
-	PtrSlice   *[]string     `json:"ptrSlice,omitempty"`
-	IP         net.IP        `json:"ip,omitempty"`
+	Num        NumJSON        `json:"num,string"`
+	NumP       *NumJSON       `json:"numP,string"`
+	PtrNum     PtrNum         `json:"ptrNum,string"`
+	PtrNumP    *PtrNum        `json:"ptrNumP,string"`
+	Seven      Seven          `json:"seven"`
+	NilEmbed   NilEmbedHolder `json:"nilEmbed"`
+	Sevens     []Seven        `json:"sevens"`
+	SevenAlias []SevenAlias   `json:"sevenAlias"`
+	Flattened  Flat           `json:",embed"`
+	Bound      string         `json:"bound,omitempty" binding:"omitempty,oneof=x y"`
+	Shadowed   shadow.Holder  `json:"shadowed"`
+	AliasBytes []ByteAlias    `json:"aliasBytes"`
+	PtrSlice   *[]string      `json:"ptrSlice,omitempty"`
+	IP         net.IP         `json:"ip,omitempty"`
 }
 
 // Get godoc

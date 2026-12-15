@@ -48,7 +48,7 @@ func TestPetstore(t *testing.T) {
 	// enums, MarshalText, ",string" and swaggertype fields all decode.
 	rex, err := c.CreatePet(ctx, petclient.CreatePetParams{Body: petclient.NewPet{Name: "Rex", Species: petclient.SpeciesDog, Tags: []string{"good", "big"}}})
 	must(t, err)
-	if rex.ID != 1 || *rex.Status != petclient.StatusAvailable || *rex.Chip != "deadbeef" || *rex.Score != "7" ||
+	if rex.ID != 1 || rex.Status != petclient.StatusAvailable || rex.Chip != "deadbeef" || *rex.Score != "7" ||
 		*rex.Born != "2024-05-06" || rex.CreatedAt.Year() != 2026 || rex.Owner != nil {
 		t.Fatalf("created pet: %+v", rex)
 	}

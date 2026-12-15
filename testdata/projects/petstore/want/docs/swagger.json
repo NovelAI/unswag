@@ -626,7 +626,11 @@
         "id",
         "createdAt",
         "name",
-        "species"
+        "species",
+        "status",
+        "owner",
+        "nickname",
+        "chip"
       ]
     },
     "models.PetCard": {
@@ -645,7 +649,8 @@
         }
       },
       "required": [
-        "title"
+        "title",
+        "lines"
       ]
     },
     "models.PetList": {

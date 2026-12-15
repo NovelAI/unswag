@@ -44,17 +44,17 @@ type Pet struct {
 	CreatedAt time.Time `json:"createdAt"`
 	Name      string    `json:"name"`
 	Species   Species   `json:"species"`
-	Status    *Status   `json:"status,omitzero"`
+	Status    Status    `json:"status"`
 	Tags      []string  `json:"tags,omitzero"`
 	// Owner is null until the pet is adopted.
-	Owner      *Owner            `json:"owner,omitzero"`
-	Nickname   *string           `json:"nickname,omitzero"`
+	Owner      *Owner            `json:"owner"`
+	Nickname   *string           `json:"nickname"`
 	Weight     *float64          `json:"weight,omitzero"`
 	Attributes map[string]string `json:"attributes,omitzero"`
 	// The pet's mother or father, if known.
 	Parent *Pet `json:"parent,omitzero"`
 	// ChipID is a microchip number, sent as hex text.
-	Chip  *string `json:"chip,omitzero"`
+	Chip  string  `json:"chip"`
 	Score *string `json:"score,omitzero"`
 	Born  *string `json:"born,omitzero"`
 }
@@ -62,7 +62,7 @@ type Pet struct {
 // PetCard is the JSON form of a pet's card.
 type PetCard struct {
 	Title string   `json:"title"`
-	Lines []string `json:"lines,omitzero"`
+	Lines []string `json:"lines"`
 }
 
 // PetList is a page of pets.

@@ -473,6 +473,7 @@ type candidate struct {
 	name   string
 	tagged bool  // the name comes from a json tag
 	index  []int // field index path through embedded structs
+	viaPtr bool  // promoted through an embedded pointer, which may be nil
 	file   *resolve.File
 	field  *ast.Field
 	tag    reflect.StructTag
@@ -490,12 +491,13 @@ type candidate struct {
 // not duplicated, as in encoding/json.
 func (b *Builder) collectFields(f *resolve.File, st *ast.StructType, out *[]candidate) error {
 	type level struct {
-		file  *resolve.File
-		st    *ast.StructType
-		key   any
-		index []int
+		file   *resolve.File
+		st     *ast.StructType
+		key    any
+		index  []int
+		viaPtr bool // reached through an embedded pointer
 	}
-	current := []level{{f, st, st, nil}}
+	current := []level{{f, st, st, nil, false}}
 	count := map[any]int{st: 1}
 	visited := map[any]bool{}
 	for len(current) > 0 {
@@ -541,7 +543,7 @@ func (b *Builder) collectFields(f *resolve.File, st *ast.StructType, out *[]cand
 					if strings.ContainsAny(jsonName, "'\"\\") {
 						return b.errf(field.Pos(), "json tag name %q: encoding/json cuts it at the quote or backslash; use letters, digits and punctuation other than quotes", jsonName)
 					}
-					c := candidate{name: jsonName, tagged: jsonName != "", index: idx, file: l.file, field: field, tag: tag, opts: opts}
+					c := candidate{name: jsonName, tagged: jsonName != "", index: idx, file: l.file, field: field, tag: tag, opts: opts, viaPtr: l.viaPtr}
 					// json:",embed" flattens a struct field as if it were
 					// embedded.
 					if n != nil && jsonName == "" && hasOpt(opts, "embed") {
@@ -585,7 +587,10 @@ func (b *Builder) collectFields(f *resolve.File, st *ast.StructType, out *[]cand
 						if est != nil {
 							nextCount[key]++
 							if nextCount[key] == 1 {
-								next = append(next, level{ef, est, key, idx})
+								// encoding/json skips the fields of a nil
+								// embedded pointer.
+								_, star := field.Type.(*ast.StarExpr)
+								next = append(next, level{ef, est, key, idx, l.viaPtr || star})
 							}
 						}
 						continue
@@ -753,6 +758,9 @@ func (b *Builder) addProperty(c candidate, s *oas.Schema) error {
 		prop.Enum = append(prop.Enum, nil) // the null that encoding/json writes
 	}
 	s.Properties.Set(c.name, prop)
+	if !omit && !c.viaPtr {
+		s.Present = append(s.Present, c.name)
+	}
 	if isRequired(tag) {
 		s.Required = append(s.Required, c.name)
 	}

@@ -449,14 +449,14 @@ The card as JSON</p>
 <tr><td class="pname"><code>createdAt</code><span class="req" title="required">*</span></td><td class="type">string(date-time)</td><td>When the object was created.</td></tr>
 <tr><td class="pname"><code>name</code><span class="req" title="required">*</span></td><td class="type">string</td><td><span class="constraints">example <code>&#34;Rex&#34;</code> · min length 1 · max length 64</span></td></tr>
 <tr><td class="pname"><code>species</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Species">models.Species</a></td><td></td></tr>
-<tr><td class="pname"><code>status</code></td><td class="type"><a class="ref" href="#schema-models.Status">models.Status</a></td><td></td></tr>
+<tr><td class="pname"><code>status</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Status">models.Status</a></td><td></td></tr>
 <tr><td class="pname"><code>tags</code></td><td class="type">string[]</td><td><span class="constraints">max items 10</span></td></tr>
-<tr><td class="pname"><code>owner</code></td><td class="type"><a class="ref" href="#schema-models.Owner">models.Owner</a> | null</td><td>Owner is null until the pet is adopted.</td></tr>
-<tr><td class="pname"><code>nickname</code></td><td class="type">string | null</td><td></td></tr>
+<tr><td class="pname"><code>owner</code><span class="req" title="required">*</span></td><td class="type"><a class="ref" href="#schema-models.Owner">models.Owner</a> | null</td><td>Owner is null until the pet is adopted.</td></tr>
+<tr><td class="pname"><code>nickname</code><span class="req" title="required">*</span></td><td class="type">string | null</td><td></td></tr>
 <tr><td class="pname"><code>weight</code></td><td class="type">number</td><td><span class="constraints">min 0</span></td></tr>
 <tr><td class="pname"><code>attributes</code></td><td class="type">map[string]string</td><td></td></tr>
 <tr><td class="pname"><code>parent</code></td><td class="type"><a class="ref" href="#schema-models.Pet">models.Pet</a></td><td>The pet&#39;s mother or father, if known.</td></tr>
-<tr><td class="pname"><code>chip</code></td><td class="type">string</td><td>ChipID is a microchip number, sent as hex text.</td></tr>
+<tr><td class="pname"><code>chip</code><span class="req" title="required">*</span></td><td class="type">string</td><td>ChipID is a microchip number, sent as hex text.</td></tr>
 <tr><td class="pname"><code>score</code></td><td class="type">string</td><td></td></tr>
 <tr><td class="pname"><code>born</code></td><td class="type">string(date)</td><td></td></tr>
 </tbody>
@@ -472,7 +472,7 @@ The card as JSON</p>
 <table class="props">
 <tbody>
 <tr><td class="pname"><code>title</code><span class="req" title="required">*</span></td><td class="type">string</td><td></td></tr>
-<tr><td class="pname"><code>lines</code></td><td class="type">string[] | null</td><td></td></tr>
+<tr><td class="pname"><code>lines</code><span class="req" title="required">*</span></td><td class="type">string[] | null</td><td></td></tr>
 </tbody>
 </table>
 </div>

@@ -303,7 +303,10 @@
               "V": {
                 "type": "string"
               }
-            }
+            },
+            "required": [
+              "V"
+            ]
           },
           "both": {
             "$ref": "#/components/schemas/api.Both"
@@ -409,6 +412,9 @@
             "type": "string",
             "description": "Seven has kind uint8; its MarshalText is declared through an alias."
           },
+          "nilEmbed": {
+            "$ref": "#/components/schemas/api.NilEmbedHolder"
+          },
           "sevens": {
             "type": [
               "array",
@@ -461,7 +467,61 @@
           "ip": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "tree",
+          "list",
+          "nilSlice",
+          "nilMap",
+          "bytes",
+          "blob",
+          "deep",
+          "ambiguous",
+          "shadow",
+          "value",
+          "pointer",
+          "dashes",
+          "nullEnum",
+          "elems",
+          "embedded",
+          "stamp",
+          "strInt",
+          "strSlice",
+          "err",
+          "bigV",
+          "bigP",
+          "addr",
+          "u32",
+          "u64",
+          "myTime",
+          "derivedText",
+          "both",
+          "twoLevels",
+          "aliasEmbed",
+          "ptrEmbed",
+          "twoMarshalers",
+          "definedEmbed",
+          "myBytes",
+          "strTime",
+          "diamond",
+          "textOverJSON",
+          "ptrShadow",
+          "textBytes",
+          "plainBytes",
+          "arrPtr",
+          "coded",
+          "num",
+          "numP",
+          "ptrNum",
+          "ptrNumP",
+          "seven",
+          "nilEmbed",
+          "sevens",
+          "sevenAlias",
+          "f",
+          "shadowed",
+          "aliasBytes"
+        ]
       },
       "api.Ambiguous": {
         "type": "object",
@@ -487,7 +547,10 @@
           "x": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "x"
+        ]
       },
       "api.Dashes": {
         "type": "object",
@@ -496,7 +559,10 @@
           "-": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "-"
+        ]
       },
       "api.Deep": {
         "type": "object",
@@ -505,7 +571,10 @@
           "x": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "x"
+        ]
       },
       "api.DefinedEmbed": {
         "type": "object",
@@ -519,7 +588,8 @@
           }
         },
         "required": [
-          "id"
+          "id",
+          "name"
         ]
       },
       "api.Diamond": {
@@ -532,7 +602,11 @@
           "z": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "V",
+          "z"
+        ]
       },
       "api.FormIn": {
         "type": "object",
@@ -604,6 +678,21 @@
           ]
         }
       },
+      "api.NilEmbedHolder": {
+        "type": "object",
+        "description": "NilEmbedHolder promotes inner through an embedded pointer, which\nencoding/json skips when it is nil, so inner is not always written; own is.",
+        "properties": {
+          "inner": {
+            "type": "string"
+          },
+          "own": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "own"
+        ]
+      },
       "api.PtrEmbed": {
         "type": "object",
         "description": "PtrEmbed embeds PtrText by value; its pointer-receiver MarshalText is not\nin the value's method set, so PtrText's fields are promoted.",
@@ -611,7 +700,10 @@
           "A": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "A"
+        ]
       },
       "api.PtrShadow": {
         "type": "object",
@@ -620,7 +712,10 @@
           "V": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "V"
+        ]
       },
       "api.PtrText": {
         "type": "object",
@@ -629,7 +724,10 @@
           "A": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "A"
+        ]
       },
       "api.Shadow": {
         "type": "object",
@@ -638,7 +736,10 @@
           "id": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "id"
+        ]
       },
       "api.Tree": {
         "type": "object",
@@ -664,7 +765,11 @@
           "b": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "a",
+          "b"
+        ]
       },
       "model.Thing": {
         "type": "object",
@@ -673,7 +778,10 @@
           "v2": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "v2"
+        ]
       },
       "shadow.Holder": {
         "type": "object",
@@ -694,7 +802,12 @@
           "n": {
             "$ref": "#/components/schemas/shadow.int"
           }
-        }
+        },
+        "required": [
+          "b",
+          "bytes",
+          "n"
+        ]
       },
       "shadow.int": {
         "type": "object",
@@ -703,7 +816,10 @@
           "b": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "b"
+        ]
       }
     }
   }

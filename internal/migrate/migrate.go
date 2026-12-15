@@ -212,7 +212,7 @@ func Source(filename string, src []byte, opts Options) ([]byte, []Change, error)
 				// parameter. collectionFormat(csv) keeps swag's format.
 				// swag gives formData arrays the same format; a file array
 				// has none.
-				if f := opts.QueryArrayFormat; len(fields) >= 3 && (fields[1] == "query" || fields[1] == "formData") && strings.HasPrefix(fields[2], "[]") && fields[2] != "[]file" && !hasFormat && f != "multi" {
+				if f := opts.QueryArrayFormat; len(fields) >= 3 && (fields[1] == "query" || fields[1] == "formData") && strings.HasPrefix(fields[2], "[]") && !slices.Contains([]string{"[]file", "[]byte", "[]uint8"}, fields[2]) && !hasFormat && f != "multi" {
 					text = strings.TrimRight(text, " \t") + " collectionFormat(" + f + ")"
 					msgs = append(msgs, "added collectionFormat("+f+"), swag's format for an array without one")
 				}

@@ -177,7 +177,8 @@
                 "$ref": "#/components/schemas/models.NewPet"
               }
             }
-          }
+          },
+          "x-codegen-request-body-name": "pet"
         },
         "responses": {
           "201": {
@@ -312,7 +313,8 @@
                 "$ref": "#/components/schemas/models.NewPet"
               }
             }
-          }
+          },
+          "x-codegen-request-body-name": "pet"
         },
         "responses": {
           "200": {

@@ -11,6 +11,7 @@ import (
 	"github.com/novelai/slopapi/internal/gen"
 	"github.com/novelai/slopapi/internal/oas"
 	"github.com/novelai/slopapi/internal/render"
+	"github.com/novelai/slopapi/internal/swagger2"
 )
 
 func runGen(args []string, stdout, stderr io.Writer) error {
@@ -19,7 +20,8 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 	dir := fs.String("d", ".", "module `directory` to scan for annotations")
 	out := fs.String("o", "docs", "output `directory`")
 	pkg := fs.String("package", "", "package name of the generated docs.go (default: base name of -o)")
-	specOnly := fs.Bool("spec-only", false, "write only openapi.json")
+	specOnly := fs.Bool("spec-only", false, "write only openapi.json (and swagger.json with -swagger2)")
+	swagger := fs.Bool("swagger2", false, "also write swagger.json, the Swagger 2.0 form of the document, for tools such as go-swagger")
 	var exclude, more listFlag
 	fs.Var(&more, "dirs", "comma-separated `directories` to scan besides -d, such as a shared handlers package when -d is one service's directory")
 	fs.Var(&exclude, "exclude-tags", "comma-separated `tags`; operations with any of them are left out")
@@ -51,6 +53,13 @@ func runGen(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	files := map[string][]byte{"openapi.json": spec}
+	if *swagger {
+		v2, err := swagger2.Convert(res.Doc)
+		if err != nil {
+			return fmt.Errorf("swagger.json: %w", err)
+		}
+		files["swagger.json"] = v2
+	}
 	t.phase("encode", time.Since(t0))
 	if !*specOnly {
 		t0 = time.Now()

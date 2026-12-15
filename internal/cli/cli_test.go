@@ -127,6 +127,31 @@ func read(t *testing.T, path string) []byte {
 
 // validateOAS checks a document against the official OpenAPI 3.1 schema,
 // including the OAS schema dialect for every schema object.
+// validateSwagger2 validates a document against the Swagger 2.0 JSON
+// schema (vendored from github.com/go-openapi/spec, Apache 2.0).
+func validateSwagger2(t *testing.T, spec []byte) {
+	t.Helper()
+	c := jsonschema.NewCompiler()
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(read(t, filepath.Join("testdata", "swagger20-schema.json"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AddResource("http://swagger.io/v2/schema.json", doc); err != nil {
+		t.Fatal(err)
+	}
+	sch, err := c.Compile("http://swagger.io/v2/schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		t.Fatalf("not a valid Swagger 2.0 document: %v", err)
+	}
+}
+
 func validateOAS(t *testing.T, spec []byte) {
 	t.Helper()
 	c := jsonschema.NewCompiler()
@@ -213,7 +238,7 @@ func TestPetstore(t *testing.T) {
 	docs := filepath.Join(dir, "api", "docs")
 	client := filepath.Join(dir, "client", "petclient")
 
-	out := mustRun(t, "gen", "-d", dir, "-o", docs, "-exclude-tags", "internal", "-timings")
+	out := mustRun(t, "gen", "-d", dir, "-o", docs, "-exclude-tags", "internal", "-timings", "-swagger2")
 	if strings.Contains(out, "go command run") {
 		t.Errorf("gen ran the go command:\n%s", out)
 	}
@@ -221,9 +246,10 @@ func TestPetstore(t *testing.T) {
 
 	spec := read(t, filepath.Join(docs, "openapi.json"))
 	validateOAS(t, spec)
-	for _, f := range []string{"openapi.json", "docs.go"} {
+	for _, f := range []string{"openapi.json", "docs.go", "swagger.json"} {
 		golden(t, "petstore", "docs/"+f, read(t, filepath.Join(docs, f)))
 	}
+	validateSwagger2(t, read(t, filepath.Join(docs, "swagger.json")))
 	// The page docs.go renders at run time.
 	doc, err := oas.Decode(spec)
 	if err != nil {
@@ -304,12 +330,13 @@ func TestModuleLocations(t *testing.T) {
 	t.Setenv("GOFLAGS", "")
 	t.Setenv("GOROOT", "")
 	t.Setenv("GOMODCACHE", filepath.Join(ws, "modcache"))
-	out := mustRun(t, "gen", "-d", filepath.Join(ws, "svc"), "-o", filepath.Join(ws, "docs"), "-spec-only", "-timings")
+	out := mustRun(t, "gen", "-d", filepath.Join(ws, "svc"), "-o", filepath.Join(ws, "docs"), "-spec-only", "-timings", "-swagger2")
 	if strings.Contains(out, "go command run") {
 		t.Errorf("workspace: go command run:\n%s", out)
 	}
 	spec := read(t, filepath.Join(ws, "docs", "openapi.json"))
 	validateOAS(t, spec)
+	validateSwagger2(t, read(t, filepath.Join(ws, "docs", "swagger.json")))
 	golden(t, "workspace", "openapi.json", spec)
 	compileClient(t, filepath.Join(ws, "docs", "openapi.json"))
 
@@ -379,10 +406,162 @@ func TestMigrateSwag(t *testing.T) {
 	}
 	golden(t, "swagstyle", "migrate.txt", []byte(strings.ReplaceAll(out, dir+string(filepath.Separator), "")))
 	golden(t, "swagstyle", "main.go", read(t, filepath.Join(dir, "main.go")))
-	mustRun(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"))
+	mustRun(t, "gen", "-d", dir, "-o", filepath.Join(dir, "docs"), "-swagger2")
+	// The Swagger 2.0 output matches swag's document operation by operation
+	// and definition by definition, except where slopapi reads the
+	// annotations differently on purpose.
+	v2 := read(t, filepath.Join(dir, "docs", "swagger.json"))
+	validateSwagger2(t, v2)
+	want := map[string]bool{
+		// swag writes "A || B" as one requirement needing both schemes.
+		"GET /either security": true,
+		// swag leaves out produces without @Produce; JSON is the default.
+		"GET /notes/{id} produces": true,
+		// swag ignores @Body plain; migrate made it @Accept plain.
+		"POST /notes/upload consumes": true,
+	}
+	for _, d := range swaggerDiff(t, read(t, filepath.Join(dir, "swagger.json")), v2) {
+		if !want[d] {
+			t.Errorf("Swagger 2.0 output differs from swag's: %s", d)
+		}
+		delete(want, d)
+	}
+	for d := range want {
+		t.Errorf("expected difference from swag's document is gone: %s", d)
+	}
 	// Migrating again changes nothing.
 	if out := mustRun(t, "migrate", "swag", "-d", dir); out != "" {
 		t.Errorf("second migration printed changes:\n%s", out)
+	}
+}
+
+// swaggerDiff compares two Swagger 2.0 documents by what a client
+// generator reads: per operation the parameters (location, name, required,
+// type, format, item type, collection format, body schema), response
+// schemas, consumes, produces, security and operationId; per definition
+// the property names and types. Each difference is "METHOD path field" or
+// "definition name".
+func swaggerDiff(t *testing.T, a, b []byte) []string {
+	t.Helper()
+	type schema struct {
+		Ref   string `json:"$ref"`
+		AllOf []struct {
+			Ref string `json:"$ref"`
+		} `json:"allOf"`
+		Type       string             `json:"type"`
+		Format     string             `json:"format"`
+		Items      *schema            `json:"items"`
+		Properties map[string]*schema `json:"properties"`
+	}
+	var label func(s *schema) string
+	label = func(s *schema) string {
+		switch {
+		case s == nil:
+			return "-"
+		case s.Ref != "":
+			return s.Ref
+		case len(s.AllOf) == 1:
+			return s.AllOf[0].Ref
+		case s.Type == "array":
+			return "[]" + label(s.Items)
+		}
+		return s.Type + "/" + s.Format
+	}
+	type param struct {
+		In, Name, Type, Format, CollectionFormat string
+		Required                                 bool
+		Items                                    *schema
+		Schema                                   *schema
+	}
+	type doc struct {
+		Paths map[string]map[string]struct {
+			OperationID string
+			Consumes    []string
+			Produces    []string
+			Security    []map[string][]string
+			Parameters  []param
+			Responses   map[string]struct{ Schema *schema }
+		}
+		Definitions map[string]*schema
+	}
+	norm := func(raw []byte) map[string]string {
+		var d doc
+		if err := json.Unmarshal(raw, &d); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for p, item := range d.Paths {
+			for m, op := range item {
+				k := strings.ToUpper(m) + " " + p
+				var ps []string
+				for _, x := range op.Parameters {
+					ps = append(ps, fmt.Sprint(x.In, x.Name, x.Required, x.Type, x.Format, label(x.Items), x.CollectionFormat, label(x.Schema)))
+				}
+				slices.Sort(ps)
+				var rs []string
+				for code, r := range op.Responses {
+					rs = append(rs, code+"="+label(r.Schema))
+				}
+				slices.Sort(rs)
+				slices.Sort(op.Consumes)
+				slices.Sort(op.Produces)
+				out[k+" parameters"] = strings.Join(ps, "; ")
+				out[k+" responses"] = strings.Join(rs, " ")
+				out[k+" consumes"] = fmt.Sprint(op.Consumes)
+				out[k+" produces"] = fmt.Sprint(op.Produces)
+				out[k+" security"] = fmt.Sprint(op.Security)
+				out[k+" operationId"] = op.OperationID
+			}
+		}
+		for n, s := range d.Definitions {
+			var ps []string
+			for k, v := range s.Properties {
+				ps = append(ps, k+"="+label(v))
+			}
+			slices.Sort(ps)
+			out["definition "+n] = strings.Join(ps, " ")
+		}
+		return out
+	}
+	na, nb := norm(a), norm(b)
+	var diffs []string
+	for k, v := range na {
+		if nb[k] != v {
+			diffs = append(diffs, k)
+		}
+	}
+	for k := range nb {
+		if _, ok := na[k]; !ok {
+			diffs = append(diffs, k)
+		}
+	}
+	slices.Sort(diffs)
+	return diffs
+}
+
+// TestSwagger2Unsupported asks for Swagger 2.0 output of APIs that use
+// what Swagger 2.0 cannot express: a query map, an array of files and a
+// cookie parameter. gen fails, names each construct by its JSON pointer,
+// and writes nothing.
+func TestSwagger2Unsupported(t *testing.T) {
+	for project, wants := range map[string][]string{
+		"jsonrules":  {"#/paths/~1/get/parameters/1/schema: an object (a map or struct) cannot be a Swagger 2.0 parameter", "/properties/many: an array of files cannot be written in Swagger 2.0"},
+		"clientedge": {"#/paths/~1items~1{ids}/get/parameters/2: cookie parameters cannot be written in Swagger 2.0"},
+	} {
+		dir := copyProject(t, project)
+		out := filepath.Join(dir, "docs")
+		_, stderr, code := slopapi(t, "gen", "-d", dir, "-o", out, "-spec-only", "-swagger2")
+		if code != 1 {
+			t.Errorf("%s: exit %d", project, code)
+		}
+		for _, w := range wants {
+			if !strings.Contains(stderr, w) {
+				t.Errorf("%s: stderr lacks %q:\n%s", project, w, stderr)
+			}
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s: gen wrote output despite the error", project)
+		}
 	}
 }
 

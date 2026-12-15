@@ -43,13 +43,30 @@ Other flags:
 
 - `-exclude-tags a,b` leaves out every operation that has one of the tags.
 - `-dirs a,b` scans more directories of the module or workspace. A module that holds several APIs passes one service's directory, which has the general info, as `-d`, and the shared handler packages as `-dirs`. `gen` warns when it finds no operations.
-- `-spec-only` writes only `openapi.json`.
+- `-swagger2` also writes `swagger.json`, the Swagger 2.0 form of the document, for tools that read only Swagger 2.0, such as go-swagger. See Swagger 2.0 below.
+- `-spec-only` writes only `openapi.json` (and `swagger.json` with `-swagger2`).
 - `-timings` prints the time of each phase to stderr, and reports whether the `go list` fallback ran (see Type resolution).
 - `-cpuprofile file` writes a CPU profile.
 
 Files whose content is unchanged are not rewritten, so their modification times stay the same.
 
 On an annotation error, `gen` prints every problem it finds, each as `file:line:column: message`, and writes nothing.
+
+### Swagger 2.0
+
+`swagger.json` is derived from the OpenAPI 3.1 document. It follows what swag writes where go-swagger and similar tools depend on it, so that clients generated from a swag document keep their API:
+
+- An operation has an `operationId` only when `@ID` sets one; tools then name it after its method and path, as they do for swag documents.
+- A body parameter keeps its `@Param` name, which go-swagger uses as the field name. The OpenAPI 3.1 document records it as `x-codegen-request-body-name`.
+- A form body becomes `formData` parameters; a file field is `type: file`, and a `collectionFormat(csv)` array is `collectionFormat: csv`. Query arrays are `multi` unless `collectionFormat(csv)` is set; path and header arrays are `csv`.
+- `servers` become `host`, `basePath` and `schemes`. A bearer scheme becomes an API key in the `Authorization` header, as swag writes it.
+- A nullable value is `x-nullable: true`; a nullable reference to a component stays a plain `$ref`. A reference with a description is wrapped in `allOf`. Base64 strings are `format: byte`; binary bodies are `format: binary`, and binary responses are `type: file`.
+- A response whose media types have different schemas (a file or JSON, by content negotiation) keeps the JSON schema; `produces` lists every type.
+- go-swagger names enum constants after the letters and digits of each value. An enum with two values that have the same letters and digits (`<` and `>`) would give constants with the same name, so it is written as `x-slopapi-enum` and listed in the description instead of `enum`.
+
+The output is more precise than swag's where swag loses information, and go-swagger types follow: a `uint64` field is `format: uint64`, a pointer field without `omitempty` is `x-nullable`, a `[]byte` field is `format: byte`, and enums from `validate:"oneof=..."` are written.
+
+What Swagger 2.0 cannot express is an error that names the construct's JSON pointer in the OpenAPI 3.1 document, and nothing is written: cookie parameters, API keys in a cookie, query map parameters, arrays of files, a response whose media types have different schemas none of which is JSON, and several servers with different hosts or paths.
 
 ### Serving the documentation
 

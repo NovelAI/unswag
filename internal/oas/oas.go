@@ -113,6 +113,10 @@ type Operation struct {
 	// Security is nil to inherit the document's requirements; an empty,
 	// non-nil list means none (written as []).
 	Security []map[string][]string `json:"security,omitzero"`
+	// DefaultID reports that OperationID is the Go function name, not an
+	// @ID. It is not written; the Swagger 2.0 output leaves such IDs out,
+	// as swag does.
+	DefaultID bool `json:"-"`
 }
 
 type Parameter struct {
@@ -131,6 +135,9 @@ type RequestBody struct {
 	Description string                `json:"description,omitempty"`
 	Required    bool                  `json:"required,omitempty"`
 	Content     map[string]*MediaType `json:"content"`
+	// Name is the @Param name of a body parameter, which a Swagger 2.0 body
+	// parameter carries and code generators use for the field name.
+	Name string `json:"x-codegen-request-body-name,omitempty"`
 }
 
 type Response struct {

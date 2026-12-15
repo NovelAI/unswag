@@ -93,7 +93,8 @@
                 "$ref": "#/components/schemas/api.FormIn"
               }
             }
-          }
+          },
+          "x-codegen-request-body-name": "form"
         },
         "responses": {
           "201": {

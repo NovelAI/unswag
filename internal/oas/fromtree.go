@@ -266,7 +266,7 @@ func (b *treeBuilder) operation(ptr string, m map[string]any) *Operation {
 	o := &Operation{
 		Tags: b.strs(ptr, m, "tags"), Summary: b.str(ptr, m, "summary"), Description: b.str(ptr, m, "description"),
 		OperationID: b.str(ptr, m, "operationId"), Deprecated: b.boolean(ptr, m, "deprecated"), Security: security,
-		Responses: map[string]*Response{},
+		Responses: map[string]*Response{}, Produces: b.strs(ptr, m, "x-unswag-produces"),
 	}
 	for i, raw := range b.arr(ptr, m, "parameters") {
 		pp := fmt.Sprintf("%s/parameters/%d", ptr, i)
@@ -358,6 +358,13 @@ func (b *treeBuilder) schema(ptr string, x any) *Schema {
 	s.AdditionalProperties = b.schemaOrNil(ptr+"/additionalProperties", m["additionalProperties"])
 	for i, a := range b.arr(ptr, m, "anyOf") {
 		s.AnyOf = append(s.AnyOf, b.schema(fmt.Sprintf("%s/anyOf/%d", ptr, i), a))
+	}
+	if gs := b.obj(ptr, m, "x-unswag-goswagger"); gs != nil {
+		gp := ptr + "/x-unswag-goswagger"
+		s.GoSwagger = &GoSwaggerField{
+			PointerRequired: b.boolean(gp, gs, "pointerRequired"), PointerOptional: b.boolean(gp, gs, "pointerOptional"),
+			OmitEmpty: b.boolean(gp, gs, "omitEmpty"), Order: b.float(gp, gs, "order"),
+		}
 	}
 	return s
 }

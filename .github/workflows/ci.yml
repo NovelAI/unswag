@@ -30,6 +30,9 @@ jobs:
       - name: swag parity
         working-directory: internal/swagparity
         run: go test ./...
+      - name: go-swagger parity
+        working-directory: internal/goswaggerparity
+        run: go test ./...
       - name: fuzz smoke
         run: go test ./internal/annotfmt -run '^$' -fuzz FuzzFormat -fuzztime 30s
       - name: performance ceilings

@@ -39,8 +39,13 @@ func IsSwagger2(t *jsontree.Tree) bool { return t.Root["swagger"] == "2.0" }
 //
 // It replaces t's root with the OpenAPI 3.1 document, in place, keeping the
 // document order of properties.
-func Upgrade(t *jsontree.Tree) error {
-	u := &upgrader{doc: t.Root, t: t}
+//
+// With opts.GoSwagger it also records what the client's go-swagger
+// compatibility mode needs and OpenAPI 3.1 cannot say: each operation's
+// produces list (x-unswag-produces) and, on each property, how go-swagger
+// renders it as a struct field (x-unswag-goswagger; see goswagger.go).
+func Upgrade(t *jsontree.Tree, opts Options) error {
+	u := &upgrader{doc: t.Root, t: t, goswagger: opts.GoSwagger}
 	out := u.document()
 	if len(u.errs) > 0 {
 		return errors.Join(u.errs...)
@@ -49,10 +54,18 @@ func Upgrade(t *jsontree.Tree) error {
 	return nil
 }
 
+// Options configures Upgrade.
+type Options struct {
+	// GoSwagger records go-swagger's rendering of operations and
+	// properties for the client's go-swagger compatibility mode.
+	GoSwagger bool
+}
+
 type upgrader struct {
-	doc  map[string]any
-	t    *jsontree.Tree
-	errs []error
+	doc       map[string]any
+	t         *jsontree.Tree
+	errs      []error
+	goswagger bool
 	// defs holds converted definitions, so each is converted (and its
 	// errors reported) once; converting marks one in progress to catch
 	// allOf cycles.
@@ -295,6 +308,9 @@ func (u *upgrader) operation(ptr string, op map[string]any, shared []any) map[st
 	}
 	if len(produces) == 0 {
 		produces = []string{"application/json"}
+	}
+	if u.goswagger {
+		out["x-unswag-produces"] = toAny(produces)
 	}
 
 	// Operation parameters override path-level ones with the same name and
@@ -706,7 +722,11 @@ func (u *upgrader) schema(ptr string, raw any) map[string]any {
 		conv := map[string]any{}
 		keys := u.t.Keys(props)
 		for _, k := range keys {
-			conv[k] = u.schema(ptr+"/properties/"+esc(k), props[k])
+			c := u.schema(ptr+"/properties/"+esc(k), props[k])
+			if u.goswagger {
+				c = u.withGoSwaggerField(c, props[k])
+			}
+			conv[k] = c
 		}
 		u.t.SetOrder(conv, keys)
 		out["properties"] = conv

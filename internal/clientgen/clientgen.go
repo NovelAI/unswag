@@ -19,17 +19,28 @@ import (
 	"github.com/novelai/unswag/internal/oas"
 )
 
+// Options configures Generate.
+type Options struct {
+	// GoSwagger generates a client whose requests are the bytes a
+	// go-swagger v0.33.1 client on go-openapi/runtime v0.28 sends, and
+	// which reads responses as leniently. It needs the x-unswag-goswagger
+	// and x-unswag-produces records the Swagger 2.0 conversion writes with
+	// swagger2.Options.GoSwagger. See goswagger.go.
+	GoSwagger bool
+}
+
 // Generate returns the client files keyed by file name.
-func Generate(doc *oas.Document, pkg string) (map[string][]byte, error) {
+func Generate(doc *oas.Document, pkg string, opts Options) (map[string][]byte, error) {
 	if !token.IsIdentifier(pkg) {
 		return nil, fmt.Errorf("package name %q is not a Go identifier; pass -package", pkg)
 	}
 	g := &gen{
-		doc:     doc,
-		pkg:     pkg,
-		names:   namer{},
-		models:  map[string]string{},
-		structs: map[*oas.Schema]*structInfo{},
+		doc:       doc,
+		pkg:       pkg,
+		names:     namer{},
+		models:    map[string]string{},
+		structs:   map[*oas.Schema]*structInfo{},
+		goswagger: opts.GoSwagger,
 	}
 	for _, n := range reserved {
 		g.names.take(n)
@@ -56,7 +67,14 @@ func Generate(doc *oas.Document, pkg string) (map[string][]byte, error) {
 		return nil, err
 	}
 
-	client, err := format.Source(fmt.Appendf(nil, clientTemplate, pkg, pkg))
+	src := fmt.Appendf(nil, clientTemplate, pkg, pkg)
+	if g.goswagger {
+		var err error
+		if src, err = goswaggerRuntime(src); err != nil {
+			return nil, err
+		}
+	}
+	client, err := format.Source(src)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +110,8 @@ type gen struct {
 	structs map[*oas.Schema]*structInfo
 	inline  []*structInfo // inline structs waiting to be emitted
 	cur     *file
+	// goswagger is Options.GoSwagger.
+	goswagger bool
 }
 
 type file struct {
@@ -179,6 +199,9 @@ type fieldInfo struct {
 	json, goName, goType string
 	required             bool
 	schema               *oas.Schema
+	// omitEmpty, in the go-swagger compatibility mode, tags the field
+	// omitempty instead of omitzero.
+	omitEmpty bool
 }
 
 // nameModels assigns Go names to component schemas: the part after the last
@@ -343,6 +366,9 @@ func (g *gen) layout(si *structInfo) error {
 		fi.goType = t
 		si.fields = append(si.fields, fi)
 	}
+	if g.goswagger {
+		goswaggerLayout(si)
+	}
 	return nil
 }
 
@@ -373,7 +399,12 @@ func (g *gen) emitStruct(si *structInfo) error {
 		if tag == "-" {
 			tag = "-," // a field named "-"; a bare "-" would skip it
 		}
-		if !fi.required {
+		switch {
+		case g.goswagger && fi.schema.GoSwagger != nil:
+			if fi.omitEmpty {
+				tag += ",omitempty"
+			}
+		case !fi.required:
 			tag += ",omitzero"
 		}
 		f.p("\t%s %s `json:%s`\n", fi.goName, fi.goType, strconv.Quote(tag))
@@ -973,6 +1004,23 @@ func (g *gen) emitOperation(methods namer, path, method string, op *oas.Operatio
 	if hasCookies {
 		f.imports["strings"] = true
 		f.p("\tif len(cookies) > 0 {\n\t\theader.Set(\"Cookie\", strings.Join(cookies, \"; \"))\n\t}\n")
+	}
+	if g.goswagger {
+		// go-openapi's runtime sends the produces list, one value each,
+		// on every operation, whatever the responses carry.
+		accept = nil
+		if len(op.Produces) > 0 {
+			quoted := make([]string, len(op.Produces))
+			for i, m := range op.Produces {
+				quoted[i] = strconv.Quote(m)
+			}
+			set := fmt.Sprintf("header[\"Accept\"] = []string{%s}", strings.Join(quoted, ", "))
+			if declaresHeader(op, "Accept") {
+				f.p("\tif header.Get(\"Accept\") == \"\" {\n\t\t%s\n\t}\n", set)
+			} else {
+				f.p("\t%s\n", set)
+			}
+		}
 	}
 	if len(accept) > 0 {
 		// A declared Accept parameter (an API version chosen by media

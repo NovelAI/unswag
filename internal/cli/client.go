@@ -25,6 +25,7 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 	timings := fs.Bool("timings", false, "print per-phase timings to stderr")
 	cpuprofile := fs.String("cpuprofile", "", "write a CPU profile to `file`")
 	openapiOut := fs.String("openapi-out", "", "also write the OpenAPI 3.1 document the client is generated from (a Swagger 2.0 -spec converted, -tags applied) to `file`; error pointers refer to it")
+	compat := fs.Bool("goswagger-compat", false, "send requests and read responses as a go-swagger v0.33.1 client does (Swagger 2.0 -spec only): its pointer and omitempty fields, key order, encoding and Accept headers")
 	var tags listFlag
 	fs.Var(&tags, "tags", "comma-separated `tags`: generate only the operations with one of them, and the schemas they use")
 	if err := fs.Parse(args); err != nil {
@@ -57,9 +58,12 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	where := *spec
+	if *compat && !swagger2.IsSwagger2(tree) {
+		return fmt.Errorf("%s: -goswagger-compat needs a Swagger 2.0 document, which go-swagger reads", *spec)
+	}
 	if swagger2.IsSwagger2(tree) {
 		// Errors from here on name pointers in the OpenAPI 3.1 form.
-		if err := swagger2.Upgrade(tree); err != nil {
+		if err := swagger2.Upgrade(tree, swagger2.Options{GoSwagger: *compat}); err != nil {
 			return fmt.Errorf("%s: %v", *spec, err)
 		}
 		where = *spec + " (in its OpenAPI 3.1 form; write it with -openapi-out)"
@@ -91,7 +95,7 @@ func runClient(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	t0 = time.Now()
-	files, err := clientgen.Generate(doc, name)
+	files, err := clientgen.Generate(doc, name, clientgen.Options{GoSwagger: *compat})
 	if err != nil {
 		return err
 	}

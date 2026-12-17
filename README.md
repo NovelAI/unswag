@@ -181,6 +181,29 @@ References outside the document or to a missing definition, parameter or respons
 
 A conversion error names a JSON pointer in the Swagger 2.0 document. A later error, from the checks that apply to every document, names one in the converted OpenAPI 3.1 document; `-openapi-out file` writes that document, with `-tags` applied, so the pointer can be followed. It does the same for OpenAPI 3.1 input. A field of the wrong JSON type, such as `"required": "true"`, is an error in either form.
 
+### go-swagger compatibility
+
+`-goswagger-compat` generates a client whose requests are the bytes that a go-swagger v0.33.1 client on go-openapi/runtime v0.28 sends for the same Swagger 2.0 document, and which reads responses as that client does. It is for replacing a go-swagger client without changing what an API receives. It takes only a Swagger 2.0 `-spec`, since go-swagger reads no other kind of document; an OpenAPI 3.1 document is an error. The generated API is unswag's (one package, a method per operation, `APIError`); the field types and tags follow go-swagger:
+
+- A field is a pointer where go-swagger makes it one. A required scalar or object is a pointer without `omitempty`, so an unset one is sent as `null`. An optional scalar is a value with `omitempty`, unless go-swagger's rules make it a pointer: `x-nullable` or `x-isnullable`, a default, `readOnly`, `minLength: 0`, or bounds that make zero a valid value (`minimum: 0`, a range across zero).
+- Arrays have no `omitempty` unless `x-omitempty` says so, so an unset array is sent as `null`. A reference to an array definition has `omitempty`. Maps have `omitempty`. Arrays and maps are never pointers.
+- Fields are sorted by `x-order` and then by JSON name, so objects are sent with their keys in that order.
+- Bodies are written by a `json.Encoder` that does not escape `<`, `>` and `&` and ends the body with a newline.
+- `Accept` is the operation's `produces` list, one header value per media type, on every operation, including operations without a response body.
+- An empty 2xx body decodes as the zero value. An error body decodes its first JSON value, so bytes after it are ignored, and an empty or `null` error body is the zero value of its type. An error body that does not decode into the type documented for its status is returned as the decoding error, not as an `*APIError`, as go-swagger returns it in place of its typed error.
+
+The Swagger 2.0 conversion records what these rules need on the OpenAPI 3.1 form, which `-openapi-out` writes: `x-unswag-goswagger` on each property and `x-unswag-produces` on each operation.
+
+The mode does not reproduce these go-swagger behaviours:
+
+- A `format: date` string is a `strfmt.Date` struct in go-swagger, which `omitempty` does not leave out, so an unset optional one is sent as `"0001-01-01"`. The compat client leaves it out.
+- A `format: date-time` string is a `strfmt.DateTime` in go-swagger, written with milliseconds (`"0001-01-01T00:00:00.000Z"` when unset). The compat client uses `time.Time`, written in RFC 3339 with only the fractional seconds it has (`"0001-01-01T00:00:00Z"` when unset).
+- go-swagger's `strfmt` string types (`uuid`, `email`, `uri` and the other formats) marshal themselves with `json.Marshal`, which escapes `<`, `>` and `&`. The compat client writes them unescaped like other strings.
+- go-swagger picks the response decoder by the response's Content-Type and fails on a type it has no consumer for, such as `application/problem+json`. The compat client decodes JSON whatever the Content-Type says.
+- go-swagger sends a path parameter of `.` or `..` as it is. The compat client encodes it, as it does without the mode, so that it cannot change the request path.
+
+`internal/goswaggerparity` is a separate module whose test generates both clients from a corpus with one property or operation per rule, sends every operation through both with its body unset, fully set and set to zero values, and requires byte-identical requests and the same reading of documented, undocumented, empty, `null`, trailing-garbage and non-JSON responses.
+
 ## Migrating from swag
 
 ```

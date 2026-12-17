@@ -1,0 +1,174 @@
+{
+  "swagger": "2.0",
+  "info": {"title": "Parity", "version": "1"},
+  "host": "example.com",
+  "basePath": "/v1",
+  "schemes": ["http"],
+  "consumes": ["application/json;charset=utf-8"],
+  "produces": ["application/json"],
+  "definitions": {
+    "Kind": {"type": "string", "enum": ["a", "b"]},
+    "Level": {"type": "integer", "enum": [1, 2]},
+    "Names": {"type": "array", "items": {"type": "string"}},
+    "Child": {
+      "type": "object",
+      "required": ["x"],
+      "properties": {
+        "x": {"type": "string"},
+        "y": {"type": "integer"}
+      }
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "message": {"type": "string"},
+        "reason": {"type": "string"}
+      }
+    },
+    "Thing": {
+      "type": "object",
+      "required": ["id", "name", "flag", "ratio", "kind", "child", "list", "names", "meta", "ro"],
+      "properties": {
+        "id": {"type": "integer", "format": "int64", "description": "required integer: a pointer, nil is null"},
+        "name": {"type": "string", "description": "required string: a pointer, nil is null"},
+        "flag": {"type": "boolean", "description": "required boolean: a pointer"},
+        "ratio": {"type": "number", "description": "required number: a pointer"},
+        "kind": {"$ref": "#/definitions/Kind", "description": "required reference to a string enum: a pointer"},
+        "child": {"$ref": "#/definitions/Child", "description": "required object: a pointer, nil is null"},
+        "list": {"type": "array", "items": {"type": "string"}, "description": "required array: no omitempty"},
+        "names": {"$ref": "#/definitions/Names", "description": "required reference to an array definition"},
+        "meta": {"type": "object", "additionalProperties": {"type": "string"}, "description": "required map"},
+        "ro": {"type": "string", "readOnly": true, "description": "required and read-only: a value without omitempty"},
+        "note": {"type": "string", "description": "optional string: a value with omitempty"},
+        "count": {"type": "integer", "description": "optional integer without a format"},
+        "small": {"type": "integer", "format": "int32"},
+        "weight": {"type": "number", "minimum": 0, "description": "minimum 0: zero is valid, so a pointer"},
+        "above": {"type": "number", "minimum": 1, "description": "minimum 1: a value"},
+        "below": {"type": "integer", "maximum": 0, "description": "maximum 0: a pointer"},
+        "around": {"type": "integer", "minimum": -5, "maximum": 5, "description": "a range across zero: a pointer"},
+        "exclusive": {"type": "number", "minimum": 0, "exclusiveMinimum": true, "description": "exclusive minimum 0: a value"},
+        "withDefault": {"type": "integer", "default": 3, "description": "a non-zero default: a pointer"},
+        "zeroDefault": {"type": "integer", "default": 0, "description": "a zero default: a value"},
+        "toggle": {"type": "boolean", "description": "optional boolean: a value"},
+        "toggleDefault": {"type": "boolean", "default": false, "description": "a boolean with a default: a pointer"},
+        "toggleRo": {"type": "boolean", "readOnly": true, "description": "an optional read-only boolean: a pointer"},
+        "nick": {"type": "string", "x-nullable": true, "description": "x-nullable: a pointer"},
+        "notNull": {"type": "string", "minLength": 0, "x-nullable": false, "description": "x-nullable false beats minLength 0"},
+        "isNull": {"type": "integer", "x-isnullable": true},
+        "code": {"type": "string", "minLength": 0, "description": "minLength 0: a pointer"},
+        "short": {"type": "string", "minLength": 2, "default": "xy", "description": "minLength 2 with a default: a value"},
+        "greeting": {"type": "string", "default": "hi", "description": "a default: a pointer"},
+        "ident": {"type": "string", "format": "uuid", "description": "a strfmt string: a value"},
+        "identDefault": {"type": "string", "format": "uuid", "default": "00000000-0000-0000-0000-000000000000"},
+        "tags": {"type": "array", "items": {"type": "string"}, "description": "optional array: no omitempty, nil is null"},
+        "quiet": {"type": "array", "items": {"type": "string"}, "x-omitempty": true, "description": "x-omitempty true"},
+        "loud": {"type": "string", "x-omitempty": false, "description": "x-omitempty false"},
+        "aliases": {"$ref": "#/definitions/Names", "description": "optional reference to an array definition: omitempty"},
+        "attrs": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "optional map: omitempty"},
+        "opt": {"$ref": "#/definitions/Child", "description": "optional object: a pointer with omitempty"},
+        "status": {"$ref": "#/definitions/Kind", "description": "optional string enum: a value with omitempty"},
+        "level": {"$ref": "#/definitions/Level", "description": "optional integer enum"},
+        "children": {"type": "array", "items": {"$ref": "#/definitions/Child"}},
+        "matrix": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
+        "inline": {
+          "type": "object",
+          "required": ["a"],
+          "properties": {
+            "a": {"type": "string"},
+            "b": {"type": "integer"},
+            "deeper": {"type": "object", "required": ["z"], "properties": {"z": {"type": "boolean"}, "w": {"type": "array", "items": {"type": "integer"}}}}
+          }
+        },
+        "zFirst": {"type": "string", "x-order": 0, "description": "x-order sorts before the names"},
+        "aSecond": {"type": "string", "x-order": 1},
+        "html": {"type": "string", "description": "a value with <, > and &"}
+      }
+    }
+  },
+  "paths": {
+    "/things": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "createThing",
+        "parameters": [{"name": "thing", "in": "body", "required": true, "schema": {"$ref": "#/definitions/Thing"}}],
+        "responses": {
+          "201": {"description": "created", "schema": {"$ref": "#/definitions/Thing"}},
+          "400": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}}
+        }
+      }
+    },
+    "/things/{id}": {
+      "parameters": [{"name": "id", "in": "path", "required": true, "type": "integer", "format": "int64"}],
+      "get": {
+        "tags": ["ops"],
+        "operationId": "getThing",
+        "produces": ["application/json", "application/hal+json"],
+        "parameters": [
+          {"name": "limit", "in": "query", "type": "integer"},
+          {"name": "fields", "in": "query", "type": "array", "items": {"type": "string"}, "collectionFormat": "csv"},
+          {"name": "X-Req", "in": "header", "type": "string"}
+        ],
+        "responses": {
+          "200": {"description": "ok", "schema": {"$ref": "#/definitions/Thing"}},
+          "404": {"description": "missing", "schema": {"$ref": "#/definitions/Problem"}}
+        }
+      },
+      "delete": {
+        "tags": ["ops"],
+        "operationId": "deleteThing",
+        "produces": ["application/json;charset=utf-8"],
+        "responses": {
+          "204": {"description": "gone"},
+          "404": {"description": "missing", "schema": {"$ref": "#/definitions/Problem"}}
+        }
+      },
+      "patch": {
+        "tags": ["ops"],
+        "operationId": "patchThing",
+        "parameters": [{
+          "name": "patch", "in": "body", "required": true,
+          "schema": {
+            "type": "object",
+            "required": ["card"],
+            "properties": {
+              "card": {
+                "type": "object",
+                "required": ["number", "expirationMonth"],
+                "properties": {
+                  "number": {"type": "string"},
+                  "expirationMonth": {"type": "string"},
+                  "type": {"type": "string"}
+                }
+              },
+              "lineItems": {"type": "array", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "qty": {"type": "integer"}}}},
+              "returnUrl": {"type": "string"}
+            }
+          }
+        }],
+        "responses": {
+          "200": {"description": "ok", "schema": {"$ref": "#/definitions/Child"}},
+          "400": {"description": "bad", "schema": {"$ref": "#/definitions/Problem"}}
+        }
+      },
+      "put": {
+        "tags": ["ops"],
+        "operationId": "replaceThing",
+        "parameters": [{"name": "thing", "in": "body", "required": true, "schema": {"$ref": "#/definitions/Thing"}}],
+        "responses": {
+          "200": {"description": "replaced", "schema": {"$ref": "#/definitions/Thing"}},
+          "201": {"description": "created", "schema": {"$ref": "#/definitions/Child"}}
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "search",
+        "produces": ["*/*"],
+        "responses": {
+          "200": {"description": "ok", "schema": {"type": "object", "properties": {"total": {"type": "integer"}, "items": {"type": "array", "items": {"$ref": "#/definitions/Child"}}}}}
+        }
+      }
+    }
+  }
+}

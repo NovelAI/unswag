@@ -118,6 +118,10 @@ type Operation struct {
 	// @ID. It is not written; the Swagger 2.0 output leaves such IDs out,
 	// as swag does.
 	DefaultID bool `json:"-"`
+	// Produces is the produces list of a Swagger 2.0 operation, which
+	// the client's go-swagger compatibility mode sends as Accept, one
+	// header value per media type, as go-openapi's runtime does.
+	Produces []string `json:"x-unswag-produces,omitempty"`
 }
 
 type Parameter struct {
@@ -207,6 +211,23 @@ type Schema struct {
 	MinItems             *int      `json:"minItems,omitempty"`
 	MaxItems             *int      `json:"maxItems,omitempty"`
 	EnumVarNames         []string  `json:"x-enum-varnames,omitempty"`
+	// GoSwagger is how go-swagger renders this schema as a struct field,
+	// written by the Swagger 2.0 conversion for the client's go-swagger
+	// compatibility mode.
+	GoSwagger *GoSwaggerField `json:"x-unswag-goswagger,omitempty"`
+}
+
+// GoSwaggerField records how go-swagger v0.33.1 renders a property as a
+// struct field: whether its Go type is a pointer, which depends on whether
+// the property is required, and whether its json tag has omitempty when it
+// is optional. A required field never has omitempty.
+type GoSwaggerField struct {
+	PointerRequired bool `json:"pointerRequired"`
+	PointerOptional bool `json:"pointerOptional"`
+	OmitEmpty       bool `json:"omitEmpty"`
+	// Order is the property's x-order, which sorts fields before the JSON
+	// names do.
+	Order *float64 `json:"order,omitempty"`
 }
 
 // RefName returns the component name of a local $ref, or "".

@@ -785,6 +785,111 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// TestClientGoSwaggerCompat generates a -goswagger-compat client from the
+// go-swagger parity corpus and checks, against a server, the bytes a
+// go-swagger v0.33.1 client sends and how it reads responses (the parity
+// test in internal/goswaggerparity checks these against go-swagger itself):
+// a required field left unset is null, an optional one is left out, an
+// unset array is null, keys are sorted, <, > and & are not escaped, the
+// body ends with a newline, Accept is the produces list on every
+// operation, an empty 2xx body is the zero value, an error body that does
+// not decode is a decoding error and one with trailing bytes is decoded.
+// An OpenAPI 3.1 document is refused.
+func TestClientGoSwaggerCompat(t *testing.T) {
+	dir := t.TempDir()
+	spec := filepath.Join("..", "goswaggerparity", "testdata", "compat.json")
+	run := `package gsc
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"example.com/gsc/c"
+)
+
+func TestRun(t *testing.T) {
+	var got string
+	status, body := 200, ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.RequestURI() + " Accept=" + strings.Join(r.Header.Values("Accept"), "|") + " " + string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	cl := c.New(srv.URL + "/v1")
+	ctx := t.Context()
+	expect := func(want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("request\n got: %q\nwant: %q", got, want)
+		}
+	}
+
+	// The card of a payment by token: only its type is known.
+	if _, err := cl.PatchThing(ctx, c.PatchThingParams{ID: 1, Body: c.PatchThingBody{Card: &c.PatchThingBodyCard{Type: "visa"}, ReturnURL: "https://x/?a=1&b=<2>"}}); err != nil {
+		t.Errorf("patch: %v", err)
+	}
+	expect("PATCH /v1/things/1 Accept=application/json " + ` + "`" + `{"card":{"expirationMonth":null,"number":null,"type":"visa"},"lineItems":null,"returnUrl":"https://x/?a=1&b=<2>"}` + "`" + ` + "\n")
+
+	// Everything unset: required fields null, optional ones out, x-order first.
+	status = 201
+	if _, err := cl.CreateThing(ctx, c.CreateThingParams{Body: c.Thing{}}); err != nil {
+		t.Errorf("create: %v", err)
+	}
+	expect("POST /v1/things Accept=application/json " + ` + "`" + `{"child":null,"children":null,"flag":null,"id":null,"kind":null,"list":null,"loud":"","matrix":null,"meta":null,"name":null,"names":null,"ratio":null,"ro":"","tags":null}` + "`" + ` + "\n")
+
+	// Accept is the produces list, one value each, even with no response body.
+	status, body = 200, "{\"id\":3}"
+	if th, err := cl.GetThing(ctx, c.GetThingParams{ID: 3}); err != nil || *th.ID != 3 {
+		t.Errorf("get: %+v, %v", th, err)
+	}
+	expect("GET /v1/things/3 Accept=application/json|application/hal+json ")
+	status, body = 204, ""
+	if err := cl.DeleteThing(ctx, c.DeleteThingParams{ID: 3}); err != nil {
+		t.Errorf("delete: %v", err)
+	}
+	expect("DELETE /v1/things/3 Accept=application/json;charset=utf-8 ")
+
+	// An empty 2xx body is the zero value.
+	status, body = 200, ""
+	if ch, err := cl.PatchThing(ctx, c.PatchThingParams{ID: 1, Body: c.PatchThingBody{Card: &c.PatchThingBodyCard{}}}); err != nil || ch == nil || ch.X != nil {
+		t.Errorf("empty 200: %+v, %v", ch, err)
+	}
+	// An error body with bytes after its value is decoded; one that is
+	// not JSON is a decoding error, not an *APIError.
+	var apiErr *c.APIError
+	status, body = 400, ` + "`" + `{"message":"m"}xyz` + "`" + `
+	_, err := cl.PatchThing(ctx, c.PatchThingParams{ID: 1, Body: c.PatchThingBody{Card: &c.PatchThingBodyCard{}}})
+	if !errors.As(err, &apiErr) || apiErr.Decoded.(*c.Problem).Message != "m" {
+		t.Errorf("400 with trailing bytes: %v", err)
+	}
+	status, body = 400, "<html>bad gateway</html>"
+	_, err = cl.PatchThing(ctx, c.PatchThingParams{ID: 1, Body: c.PatchThingBody{Card: &c.PatchThingBodyCard{}}})
+	if err == nil || errors.As(err, &apiErr) || !strings.Contains(err.Error(), "decoding the 400 response") {
+		t.Errorf("400 that is not JSON: %v", err)
+	}
+}
+`
+	for n, content := range map[string]string{"go.mod": "module example.com/gsc\n\ngo 1.27\n", "run_test.go": run} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustRun(t, "client", "-goswagger-compat", "-spec", spec, "-o", filepath.Join(dir, "c"))
+	goTest(t, dir, "./...")
+
+	_, stderr, code := unswag(t, "client", "-goswagger-compat", "-spec", filepath.Join(projects, "petstore", "want", "docs", "openapi.json"), "-o", filepath.Join(dir, "never"))
+	if code == 0 || !strings.Contains(stderr, "-goswagger-compat needs a Swagger 2.0 document") {
+		t.Errorf("OpenAPI 3.1 input: exit %d, %s", code, stderr)
+	}
+}
+
 // TestClientFromSwagger2Edges runs a client generated with -tags from a
 // Swagger 2.0 document whose names, media types and statuses need care:
 // escaped definition names, a binary definition by reference, a JSON
